@@ -1,0 +1,1830 @@
+# Nexus — Sprint Plan
+
+> **Version:** 1.0
+> **Status:** Draft — Pre-MVP
+> **Audience:** Developers, AI coding agents
+> **Related:** See `docs/01_Master_Architecture.md` for architecture and `docs/02_Implementation_Guide.md` for technical reference.
+
+This document is the **day-to-day build guide** for Nexus. It breaks the MVP into 28 incremental sprints across 8 phases. Each sprint is self-contained and designed to be completed and verified before moving to the next.
+
+---
+
+## Sprint Planning Methodology
+
+Each sprint follows this template:
+
+| Field | Description |
+|-------|-------------|
+| **Objective** | What this sprint accomplishes in one sentence |
+| **Inputs** | Data, files, or context needed to start |
+| **Outputs** | Deliverables produced by this sprint |
+| **Files Created** | New files to create |
+| **Files Modified** | Existing files to change |
+| **Database Changes** | Any schema changes |
+| **Backend Changes** | Service, repository, or API updates |
+| **Frontend Changes** | UI component, page, or hook updates |
+| **API Endpoints** | New or modified endpoints |
+| **Acceptance Criteria** | Specific, testable conditions |
+| **Manual Testing** | Step-by-step verification checklist |
+| **Definition of Done** | What "done" means for this sprint |
+| **Estimated Time** | Rough developer time (AI agent) |
+| **Dependencies** | Which previous sprints must be done first |
+
+---
+
+## Sprint Phases Overview
+
+| Phase | Sprints | Description |
+|-------|---------|-------------|
+| Phase 0 | 1-4 | Foundation: project scaffolding, Tauri shell, DB schema, API scaffolding, AGENTS.md |
+| Phase 1 | 5-8 | Basic Observation Engine: Activity collector, window analyzer, activity DB, today's summary |
+| Phase 2 | 9-12 | Digital Profile: interest detection, usage summaries, daily/hourly reports |
+| Phase 3 | 13-15 | Workflow Detection: sequence analysis, pattern detection, repeated workflows |
+| Phase 4 | 16-19 | Browser Intelligence: history metadata, bookmarks, search categorization |
+| Phase 5 | 20-22 | AI Analysis Engine: local LLM integration, insight generation |
+| Phase 6 | 23-25 | Recommendation Engine: software opportunities, evidence, benefit estimates |
+| Phase 7 | 26-27 | Feedback System: user ratings, profile improvement, dashboard polish |
+| Phase 8 | 28 | Advanced Features: predictive insights, knowledge graph preview |
+
+---
+
+## Phase 0: Foundation (Sprints 1-4)
+
+### Sprint 1 — Project Scaffolding
+
+**Objective:** Set up the Python backend project structure, Tauri frontend, and configuration.
+
+**Files Created:**
+- `backend/pyproject.toml`
+- `backend/app/__init__.py`
+- `backend/app/main.py`
+- `backend/requirements.txt`
+- `.python-version`
+- `frontend/package.json`
+- `frontend/tsconfig.json`
+- `frontend/vite.config.ts`
+- `frontend/src/main.tsx`
+- `frontend/src/app.tsx`
+- `frontend/src-tauri/tauri.conf.ts`
+- `AGENTS.md`
+- `docs/01_Master_Architecture.md`
+- `docs/02_Implementation_Guide.md`
+- `docs/03_Sprint_Plan.md`
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- Create FastAPI app with health check endpoint
+- Configure CORS middleware (localhost:5173 for frontend dev)
+- Basic exception handler
+- Tauri config for development server proxying
+
+**Frontend Changes:**
+- Vite + React + TypeScript project
+- Tauri configuration
+- Basic routing setup
+
+**API Endpoints:**
+- `GET /` — Health check (returns `{"status": "ok"}`)
+- `GET /health` — Health check (returns `{"status": "healthy"}`)
+
+**Acceptance Criteria:**
+- `pyproject.toml` includes FastAPI, SQLModel, Uvicorn, pytest
+- `pip install -e backend/` succeeds
+- `uvicorn app.main:app --reload` starts the server
+- `GET /` returns `{"status": "ok"}`
+- `GET /health` returns `{"status": "healthy"}`
+- Frontend dev server starts and Tauri window opens
+- `AGENTS.md` created with project rules
+
+**Manual Testing:**
+1. Run `cd backend && uvicorn app.main:app --reload`
+2. Open `http://127.0.0.1:8000/` → see `{"status": "ok"}`
+3. Open `http://127.0.0.1:8000/docs` → see FastAPI Swagger UI
+4. Run `cd frontend && npm install && npm run dev` → Vite starts on port 5173
+
+**Definition of Done:** Backend server starts, health check endpoints respond, frontend dev server runs, project structure matches docs, AGENTS.md is present.
+
+**Estimated Time:** 60 minutes
+
+**Dependencies:** None.
+
+---
+
+### Sprint 2 — Database Setup & Schema
+
+**Objective:** Set up SQLite connection, create all database tables, and define SQLModel models.
+
+**Inputs:** Implementation Guide Section 1 (Database Schema).
+
+**Outputs:** All 7 tables created and accessible via `init_db()`.
+
+**Files Created:**
+- `backend/app/db/__init__.py`
+- `backend/app/db/connection.py`
+- `backend/app/db/models.py`
+- `backend/tests/conftest.py`
+
+**Files Modified:**
+- `backend/app/main.py` (add DB initialization on startup)
+- `backend/app/__init__.py` (add create_all call)
+
+**Database Changes:**
+- Create all tables: `users`, `activity_events`, `browser_events`, `workflow_patterns`, `behavior_profiles`, `recommendations`, `feedback`
+- Create all indexes
+
+**Backend Changes:**
+- Database connection singleton using SQLModel
+- Model definitions for all 7 tables
+- `init_db()` function to create all tables
+- pytest fixture for in-memory SQLite in tests
+
+**Frontend Changes:** None.
+
+**API Endpoints:** None.
+
+**Acceptance Criteria:**
+- `init_db()` creates database file at configured path
+- All 7 tables exist after `init_db()`
+- All indexes are created
+- `SQLModel.metadata.create_all(engine)` works without errors
+- Test conftest provides in-memory SQLite fixture
+
+**Manual Testing:**
+1. Run a Python script that calls `init_db()`
+2. Open the SQLite file in `sqlite3` or DB Browser for SQLite
+3. Run `.tables` → see all 7 tables listed
+4. Run `SELECT name FROM sqlite_master WHERE type='table'` → verify all tables
+
+**Definition of Done:** All tables and indexes are created successfully via `init_db()`. Test fixtures work.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 1.
+
+---
+
+### Sprint 3 — Core Repositories
+
+**Objective:** Implement repositories for activity events, behavior profiles, and recommendations with full CRUD + search.
+
+**Inputs:** Implementation Guide Section 3 (Repositories), Sprint 2 (models).
+
+**Outputs:** All repository classes implemented and tested.
+
+**Files Created:**
+- `backend/app/repositories/__init__.py`
+- `backend/app/repositories/base.py`
+- `backend/app/repositories/activity.py`
+- `backend/app/repositories/behavior.py`
+- `backend/app/repositories/recommendations.py`
+- `backend/app/repositories/feedback.py`
+
+**Files Modified:**
+- `backend/app/db/models.py` (import models into `__all__`)
+
+**Database Changes:** None (tables already exist from Sprint 2).
+
+**Backend Changes:**
+- `ActivityRepository`: create_event, bulk_create, get_today_summary, get_history, get_app_breakdown, get_events_for_analysis, get_count
+- `BehaviorRepository`: save_profile, get_latest_profile, save_workflow, get_workflows, delete_stale_workflows
+- `RecommendationRepository`: create, get_multi, get, update_status, get_new_count
+- `FeedbackRepository`: create, get_for_recommendation, get_rating_summary
+- Base repository with common session management
+
+**Frontend Changes:** None.
+
+**API Endpoints:** None.
+
+**Acceptance Criteria:**
+- All repository methods return correct pydantic models
+- `get_today_summary()` correctly aggregates activity by application
+- `get_history()` returns daily and hourly breakdowns
+- `get_events_for_analysis()` returns events in timestamp order
+- All methods handle empty results gracefully (return empty lists, not errors)
+
+**Manual Testing:**
+1. Run pytest on repository tests
+2. In a REPL, create an activity event and verify it persists
+3. Create multiple events and call `get_today_summary()` → verify correct aggregation
+4. Create a behavior profile and fetch with `get_latest_profile()`
+
+**Definition of Done:** All repository tests pass, CRUD operations verified manually.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 2.
+
+---
+
+### Sprint 4 — API CRUD Layer
+
+**Objective:** Implement FastAPI API endpoints for activity events, behavior profiles, and recommendations.
+
+**Inputs:** Implementation Guide Section 2 (API Endpoints), Sprint 3 (repositories).
+
+**Outputs:** All MVP API endpoints functional and tested via Swagger UI.
+
+**Files Created:**
+- `backend/app/api/__init__.py`
+- `backend/app/api/v1/__init__.py`
+- `backend/app/api/v1/activity.py`
+- `backend/app/api/v1/behavior.py`
+- `backend/app/api/v1/recommendations.py`
+- `backend/app/api/v1/feedback.py`
+- `backend/app/api/v1/export.py`
+- `backend/app/api/v1/onboarding.py`
+
+**Files Modified:**
+- `backend/app/main.py` (include routers)
+- `backend/app/schemas/activity.py`
+- `backend/app/schemas/behavior.py`
+- `backend/app/schemas/recommendations.py`
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- FastAPI routers for activity, behavior, recommendations, feedback, export, onboarding
+- Dependency injection for database session
+- Pydantic schemas for request/response validation
+- Error handling (404 for non-existent IDs, 400 for validation errors)
+
+**Frontend Changes:** None.
+
+**API Endpoints:**
+- `GET /api/v1/onboarding/status` — Check onboarding status
+- `POST /api/v1/onboarding/complete` — Complete onboarding
+- `POST /api/v1/activity/events/` — Submit batch of activity events
+- `GET /api/v1/activity/today` — Today's activity summary
+- `GET /api/v1/activity/history?days=7` — Activity history
+- `GET /api/v1/activity/app-breakdown?days=7` — App breakdown
+- `GET /api/v1/profile` — Current behavior profile
+- `GET /api/v1/profile/workflows` — Detected workflows
+- `GET /api/v1/profile/friction` — Friction points
+- `GET /api/v1/recommendations` — List recommendations
+- `GET /api/v1/recommendations/{id}` — Get single recommendation
+- `PUT /api/v1/recommendations/{id}/status` — Update status
+- `POST /api/v1/feedback/` — Submit feedback
+- `POST /api/v1/export` — Export all data
+- `DELETE /api/v1/data` — Delete all data
+- `GET /api/v1/settings` — Get settings
+- `PUT /api/v1/settings` — Update settings
+
+**Acceptance Criteria:**
+- All endpoints return correct HTTP status codes
+- Request/response bodies match schemas
+- Error responses are structured (not raw exceptions)
+- Swagger UI shows all endpoints with schemas
+
+**Manual Testing:**
+1. Start server
+2. Use Swagger UI or curl to test each endpoint
+3. Verify 404 for non-existent IDs
+4. Verify 200 for valid requests
+
+**Definition of Done:** All API endpoints tested via Swagger UI, responses match schemas, error handling works.
+
+**Estimated Time:** 120 minutes
+
+**Dependencies:** Sprint 3.
+
+---
+
+### Sprint 5 — Backend Tests
+
+**Objective:** Set up pytest framework and write tests for repositories and API endpoints.
+
+**Files Created:**
+- `backend/tests/test_repositories.py`
+- `backend/tests/test_api.py`
+- `backend/tests/test_models.py`
+
+**Files Modified:**
+- `backend/pyproject.toml` (add pytest config)
+
+**Database Changes:** None (use in-memory SQLite for tests).
+
+**Backend Changes:**
+- pytest fixtures for database (in-memory SQLite)
+- Factory functions for test data
+- Tests for repository CRUD operations
+- Tests for API endpoints (using TestClient)
+
+**Frontend Changes:** None.
+
+**API Endpoints:** N/A (testing existing endpoints).
+
+**Acceptance Criteria:**
+- `pytest` runs with 0 failures
+- Repository tests cover create, get, update, delete, search
+- API tests cover 200/404 responses for all endpoints
+- Test coverage >= 80% for repositories and API
+
+**Manual Testing:**
+1. Run `cd backend && pytest -v`
+2. Verify all tests pass
+3. Run `pytest --cov=app` and verify coverage
+
+**Definition of Done:** All backend tests pass, coverage >= 80% for repositories and API.
+
+**Estimated Time:** 120 minutes
+
+**Dependencies:** Sprint 4.
+
+---
+
+## Phase 1: Basic Observation Engine (Sprints 6-8)
+
+### Sprint 6 — Application Monitor Collector
+
+**Objective:** Implement the application monitor that tracks active application, duration, and time patterns.
+
+**Inputs:** Implementation Guide Section 8.1 (Application Monitor), Sprint 2 (DB models).
+
+**Outputs:** Background collection service that polls active application every 1 second and stores events.
+
+**Files Created:**
+- `backend/app/services/collector/__init__.py`
+- `backend/app/services/collector/application_monitor.py`
+- `backend/app/services/collector/window_analyzer.py`
+- `backend/tests/test_collectors.py`
+
+**Files Modified:**
+- `backend/app/main.py` (start background task on startup)
+
+**Database Changes:** None (uses existing tables).
+
+**Backend Changes:**
+- `ApplicationMonitor` class with:
+  - `poll()` — called every 1 second, checks active window/process
+  - `_get_active_application()` — returns process name using psutil
+  - `_get_active_window_title()` — returns window title using pywin32
+  - `_record_app_switch()` — records duration of previous app, start of new app
+- `WindowAnalyzer` class with:
+  - `analyze()` — captures current window title and detects context switches
+  - `_get_active_window_title()` — uses win32gui.GetForegroundWindow
+- Background task scheduler that runs collection at 1s intervals
+- Session detection: gaps > 30 min split sessions
+
+**Frontend Changes:** None.
+
+**API Endpoints:**
+- `POST /api/v1/activity/events/` — Submit events (consumed by the collector)
+
+**Acceptance Criteria:**
+- `poll()` correctly detects the active application
+- App switches are recorded with correct duration
+- Window titles are captured
+- Events are stored in `activity_events` table with correct timestamps
+- Collection runs in background without blocking the API
+
+**Manual Testing:**
+1. Start the backend server
+2. Switch between 2-3 applications (VS Code, Chrome, Explorer)
+3. Wait 5 seconds
+4. Query `GET /api/v1/activity/today` → verify events are recorded
+5. Verify durations are correct
+
+**Definition of Done:** Application monitor correctly tracks apps, window analyzer captures titles, events stored in DB, all collector tests pass.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 2, Sprint 3.
+
+---
+
+### Sprint 7 — Today's Summary & History API
+
+**Objective:** Implement backend aggregation for today's activity summary and historical data.
+
+**Inputs:** Implementation Guide Section 3.1 (ActivityRepository), Sprint 4 (API endpoints).
+
+**Outputs:** Functional today/hourly/app-breakdown API endpoints with real data.
+
+**Files Created:**
+- `backend/app/services/processing/aggregator.py`
+- `backend/app/services/processing/__init__.py`
+- `backend/tests/test_processing.py`
+
+**Files Modified:**
+- `backend/app/repositories/activity.py` (add aggregation methods)
+- `backend/app/api/v1/activity.py` (wire up endpoints)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- `ProcessingService` class:
+  - `get_today_summary(user_id)` — aggregates today's events by application
+  - `get_history(user_id, days)` — daily + hourly patterns
+  - `get_app_breakdown(user_id, days)` — time by application with categories
+  - `detect_sessions(events)` — groups events into sessions (>30 min gaps)
+- Repository methods for aggregation queries
+- Category mapping for applications (e.g., code.exe → Development)
+
+**Frontend Changes:** None.
+
+**API Endpoints:**
+- `GET /api/v1/activity/today` (enhanced)
+- `GET /api/v1/activity/history?days=7`
+- `GET /api/v1/activity/app-breakdown?days=7`
+
+**Acceptance Criteria:**
+- `get_today_summary()` returns correct app time breakdown
+- `get_history()` returns daily totals and hourly patterns
+- `get_app_breakdown()` returns apps with categories and percentages
+- `detect_sessions()` correctly splits sessions at 30-min gaps
+- All endpoints return correctly structured JSON
+
+**Manual Testing:**
+1. Start backend + app monitor (Sprint 6)
+2. Use the computer for 2+ minutes with app switches
+3. Call `GET /api/v1/activity/today` → verify summary
+4. Call `GET /api/v1/activity/app-breakdown?days=1` → verify breakdown
+5. Call `GET /api/v1/activity/history?days=7` → verify daily/hourly data
+
+**Definition of Done:** Today's summary, history, and app breakdown all return correct aggregated data. Tests pass.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 6, Sprint 3.
+
+---
+
+### Sprint 8 — Basic Observation Dashboard (Frontend)
+
+**Objective:** Create the frontend for today's activity summary, time usage chart, and app breakdown.
+
+**Inputs:** Sprint 7 (API endpoints), Sprint 1 (frontend scaffold).
+
+**Outputs:** Functional observation dashboard showing real activity data.
+
+**Files Created:**
+- `frontend/src/pages/Dashboard.tsx`
+- `frontend/src/pages/ActivityOverview.tsx`
+- `frontend/src/components/TimeUsageChart.tsx`
+- `frontend/src/components/AppBreakdown.tsx`
+- `frontend/src/api/activity.ts`
+- `frontend/src/hooks/useActivity.ts`
+- `frontend/src/contexts/ActivityContext.tsx`
+
+**Files Modified:**
+- `frontend/src/routes/index.tsx` (add routes)
+- `frontend/src/app.tsx` (wrap in providers)
+
+**Database Changes:** None.
+
+**Backend Changes:** None.
+
+**Frontend Changes:**
+- `Dashboard` page: quick stats (total time today, top app), recommendation preview
+- `ActivityOverview` page: full activity data, time usage chart, app breakdown table
+- `TimeUsageChart`: bar chart of time by application (using Chart.js or lightweight chart lib)
+- `AppBreakdown`: table with app name, category, time, percentage
+- API client for activity endpoints
+- `ActivityContext` for shared activity state
+- `useActivity` hook for data fetching with loading states
+
+**API Endpoints:**
+- `GET /api/v1/activity/today` (consumed)
+- `GET /api/v1/activity/history?days=7` (consumed)
+- `GET /api/v1/activity/app-breakdown?days=7` (consumed)
+
+**Acceptance Criteria:**
+- Dashboard loads and shows today's activity summary
+- ActivityOverview displays time usage chart and app breakdown table
+- Data refreshes when backend data changes
+- Loading states are displayed during fetch
+- Error handling works when backend is down
+
+**Manual Testing:**
+1. Start backend with activity collection running
+2. Use the computer for 1+ minutes
+3. Start frontend
+4. Navigate to Dashboard → verify today's summary
+5. Navigate to ActivityOverview → verify chart and breakdown
+
+**Definition of Done:** Frontend dashboard displays real activity data, all components render correctly, hooks/contexts work.
+
+**Estimated Time:** 120 minutes
+
+**Dependencies:** Sprint 7, Sprint 1, Sprint 4 (API).
+
+---
+
+## Phase 2: Digital Profile (Sprints 9-12)
+
+### Sprint 9 — Interest Detection & Digital Profile
+
+**Objective:** Implement the behavior engine that detects user interests and builds a digital profile from activity data.
+
+**Inputs:** Implementation Guide Section 9 (Behavior Analysis), Sprint 7 (aggregation), Sprint 3 (repositories).
+
+**Outputs:** BehaviorEngineService that produces a BehaviorProfile with interests, workflows, and friction points.
+
+**Files Created:**
+- `backend/app/services/analysis/__init__.py`
+- `backend/app/services/analysis/behavior_engine.py`
+- `backend/app/services/analysis/pattern_detector.py`
+- `backend/app/services/analysis/friction_detector.py`
+- `backend/app/data/app_categories.json`
+- `backend/tests/test_analysis.py`
+
+**Files Modified:**
+- `backend/app/repositories/activity.py` (add get_events_for_analysis)
+- `backend/app/repositories/behavior.py` (add profile save/load)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- `BehaviorEngineService` class:
+  - `build_profile(user_id)` — builds or rebuilds the user's behavior profile
+  - `_detect_interests(events)` — categorizes apps/websites into interest categories
+  - `_detect_friction(events)` — identifies friction signals
+  - `_calculate_friction_score(pain_points)` — aggregates into 0.0–1.0 score
+- `PatternDetector` class (stub — full implementation in Phase 3):
+  - `detect_workflows(events)` — returns empty list for now
+- `FrictionDetector` class:
+  - Detects excessive_switching, repeated_actions, manual_process, abandoned_tabs
+  - Each signal has: type, severity, count, context, threshold
+- `app_categories.json` — mapping of process names and domains to categories
+
+**Frontend Changes:** None.
+
+**API Endpoints:**
+- `GET /api/v1/profile` — returns current behavior profile
+
+**Acceptance Criteria:**
+- `build_profile()` returns a BehaviorProfile with interests and friction points
+- `_detect_interests()` correctly categorizes apps (VS Code → Development, banking sites → Finance)
+- `FrictionDetector` correctly identifies excessive switching (>10 switches/hour)
+- `FrictionDetector` detects repeated actions (same app sequence >5/day)
+- Profile is saved to database
+- `GET /api/v1/profile` returns the profile
+
+**Manual Testing:**
+1. Feed sample activity events into the database
+2. Call `build_profile()`
+3. Verify interests are detected correctly
+4. Verify friction points are identified
+5. Check the API endpoint returns the profile
+
+**Definition of Done:** Behavior engine correctly detects interests and friction from activity data, profile is saved and retrievable.
+
+**Estimated Time:** 120 minutes
+
+**Dependencies:** Sprint 7, Sprint 3.
+
+---
+
+### Sprint 10 — Profile API & Frontend Display
+
+**Objective:** Expose the behavior profile via API and create frontend pages to display it.
+
+**Inputs:** Sprint 9 (behavior engine), Sprint 8 (frontend scaffold).
+
+**Outputs:** Profile and friction API endpoints, frontend profile page.
+
+**Files Created:**
+- `frontend/src/pages/Insights.tsx`
+- `frontend/src/components/FricationPoint.tsx`
+- `frontend/src/components/InterestTag.tsx`
+- `frontend/src/api/behavior.ts`
+- `frontend/src/hooks/useBehavior.ts`
+- `frontend/src/contexts/BehaviorContext.tsx`
+
+**Files Modified:**
+- `backend/app/api/v1/behavior.py` (add profile, workflows, friction endpoints)
+- `frontend/src/routes/index.tsx` (add /insights route)
+- `frontend/src/app.tsx` (add BehaviorContext provider)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- `GET /api/v1/profile` — returns full behavior profile (interests, friction_score)
+- `GET /api/v1/profile/workflows` — returns detected workflows (empty for now, until Sprint 13)
+- `GET /api/v1/profile/friction` — returns friction points
+
+**Frontend Changes:**
+- `Insights` page: displays interests as tags, friction points with severity, profile summary
+- `FrictionPoint` component: severity badge, context, description
+- `InterestTag` component: colored tag with interest name
+- API client for behavior endpoints
+- `BehaviorContext` for shared state
+- `useBehavior` hook for data fetching
+
+**API Endpoints:**
+- `GET /api/v1/profile` (enhanced)
+- `GET /api/v1/profile/workflows` (stub)
+- `GET /api/v1/profile/friction`
+
+**Acceptance Criteria:**
+- Profile API returns interests and friction score
+- Friction endpoint returns all detected friction points with severity
+- Insights page renders interests as tags and friction points with severity badges
+- Data loads with proper loading states
+- Errors are handled gracefully
+
+**Manual Testing:**
+1. Start backend, run behavior engine on sample data
+2. Start frontend
+3. Navigate to Insights → verify interests and friction points display
+4. Verify severity badges show correctly (low/medium/high)
+
+**Definition of Done:** Profile is visible in the frontend, all behavior data displays correctly, components render properly.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 9, Sprint 8.
+
+---
+
+### Sprint 11 — Daily Reports & Usage Summaries
+
+**Objective:** Implement daily and weekly usage report generation from activity data.
+
+**Inputs:** Sprint 7 (aggregation), Implementation Guide Section 9.
+
+**Outputs:** Daily report generation logic and API.
+
+**Files Created:**
+- `backend/app/services/reporting/daily_report.py`
+- `backend/app/services/reporting/__init__.py`
+- `backend/tests/test_reporting.py`
+
+**Files Modified:**
+- `backend/app/repositories/activity.py` (add date-range aggregation)
+- `backend/app/api/v1/activity.py` (add report endpoints)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- `DailyReportService` class:
+  - `generate_daily_report(user_id, date)` — produces a summary for a single day
+  - `generate_weekly_report(user_id, start_date)` — aggregates 7 days
+  - Report includes: total time, top apps, session count, peak hours, app switches
+- Repository method: `get_events_by_date_range(user_id, start, end)`
+- Scheduled task: daily report generation at midnight
+
+**Frontend Changes:**
+- `frontend/src/components/DailyReportCard.tsx`
+- Modify `Dashboard.tsx` to show daily report summary
+
+**API Endpoints:**
+- `GET /api/v1/activity/report?date=2024-01-15`
+- `GET /api/v1/activity/weekly?start=2024-01-08`
+
+**Acceptance Criteria:**
+- Daily report includes total time, top 5 apps, session count, peak hours
+- Weekly report aggregates correctly from daily data
+- App switch count is accurate
+- Reports are cached in the database
+- API endpoints return correctly structured JSON
+
+**Manual Testing:**
+1. Feed multiple days of sample data
+2. Call `generate_daily_report()` for each day
+3. Verify report contents
+4. Call `generate_weekly_report()` → verify aggregation
+5. Check API endpoints return correct report data
+
+**Definition of Done:** Daily and weekly reports generate correctly, all report tests pass.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 7, Sprint 3.
+
+---
+
+### Sprint 12 — Onboarding Flow & Permission Gate
+
+**Objective:** Implement the onboarding flow with permission gates and observation period setup.
+
+**Inputs:** Implementation Guide Section 12, Master Architecture §18.
+
+**Outputs:** Functional onboarding flow with permission management.
+
+**Files Created:**
+- `frontend/src/pages/Onboarding.tsx`
+- `frontend/src/components/PermissionGate.tsx`
+- `frontend/src/components/ObservationProgress.tsx`
+- `frontend/src/api/onboarding.ts`
+- `frontend/src/api/settings.ts`
+
+**Files Modified:**
+- `backend/app/api/v1/onboarding.py`
+- `backend/app/api/v1/settings.py` (add)
+- `backend/app/main.py` (include routers)
+- `frontend/src/routes/index.tsx` (add /onboarding route)
+
+**Database Changes:**
+- Add `permissions` column to `users` table (JSON)
+
+**Backend Changes:**
+- `POST /api/v1/onboarding/complete` — marks onboarding done, sets observation_start
+- `GET /api/v1/onboarding/status` — returns onboarding_complete + observation_days_remaining
+- `GET /api/v1/settings` — returns permissions, observation_days, ai_enabled
+- `PUT /api/v1/settings` — updates permissions and settings
+
+**Frontend Changes:**
+- `Onboarding` page: welcome screen, permission toggles, observation period selector
+- `PermissionGate` component: wraps content requiring a specific permission
+- `ObservationProgress` component: progress bar showing observation days remaining
+- Settings context/hook for managing permissions
+
+**API Endpoints:**
+- `GET /api/v1/onboarding/status` (consumed)
+- `POST /api/v1/onboarding/complete` (consumed)
+- `GET /api/v1/settings` (consumed)
+- `PUT /api/v1/settings` (consumed)
+
+**Acceptance Criteria:**
+- Onboarding page shows welcome + permission toggles
+- User can select permissions (applications, browser, files)
+- Observation period selector (7/14/30 days)
+- `Onboarding` complete sets observation_start in database
+- `PermissionGate` hides content when permission not granted
+- `ObservationProgress` shows correct days remaining
+- Settings persist across API calls
+
+**Manual Testing:**
+1. Start fresh backend (no user data)
+2. Navigate to /onboarding in frontend
+3. Select permissions, set observation period to 7 days
+4. Click "Complete" → verify onboarding_complete=true
+5. Navigate to Dashboard → verify ObservationProgress shows 7 days remaining
+
+**Definition of Done:** Onboarding flow is complete, permissions work, observation period configured, all onboarding tests pass.
+
+**Estimated Time:** 120 minutes
+
+**Dependencies:** Sprint 9, Sprint 8.
+
+---
+
+## Phase 3: Workflow Detection (Sprints 13-15)
+
+### Sprint 13 — Pattern Detector
+
+**Objective:** Implement the sequential pattern detection algorithm that identifies repeated app sequences.
+
+**Inputs:** Implementation Guide Section 9.2 (Workflow Detection Algorithm), Sprint 9 (behavior stub).
+
+**Outputs:** PatternDetector that correctly identifies repeated app sequences from activity events.
+
+**Files Created:**
+- `backend/app/services/analysis/pattern_detector.py` (full implementation)
+- `backend/tests/test_pattern_detector.py`
+
+**Files Modified:**
+- `backend/app/services/analysis/behavior_engine.py` (integrate PatternDetector)
+- `backend/app/repositories/activity.py` (add get_app_sequence method)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- `PatternDetector` class:
+  - `detect_workflows(events)` — extracts app sequences, finds frequent patterns
+  - `find_sequential_patterns(sequences, min_support)` — SPADE-style algorithm
+  - `calculate_consistency(patterns, sessions)` — pattern occurrences / unique sessions
+  - `calculate_confidence(frequency, consistency, recency)` — composite score
+- Algorithm:
+  1. Extract ordered app sequences from `app_focus` events grouped by session
+  2. Find frequent sequential patterns (min support = 5 occurrences)
+  3. For each pattern: calculate frequency, consistency, confidence
+  4. Return WorkflowPattern objects
+
+**Frontend Changes:** None.
+
+**API Endpoints:** None (internal service).
+
+**Acceptance Criteria:**
+- `detect_workflows()` correctly identifies the most frequent app sequence
+- Consistency is calculated as pattern occurrences / unique sessions
+- Confidence is between 0.0 and 1.0
+- Minimum support threshold filters out rare patterns
+- Empty event list returns empty list (no crash)
+- Patterns with 2+ apps are detected (not just single-app frequency)
+
+**Manual Testing:**
+1. Create sample events with a known 3-app sequence repeated 8 times
+2. Create a different 3-app sequence repeated 2 times
+3. Run `detect_workflows()` → verify the frequent pattern is detected
+4. Verify consistency = 8/8 = 1.0
+5. Verify the rare pattern is filtered (below min_support)
+
+**Definition of Done:** PatternDetector correctly identifies frequent sequential patterns, tests pass with >= 80% coverage.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 9, Sprint 7.
+
+---
+
+### Sprint 14 — Workflow Detection API & Frontend
+
+**Objective:** Wire up workflow detection to the profile and create frontend display.
+
+**Inputs:** Sprint 13 (pattern detector), Sprint 10 (profile API/frontend).
+
+**Outputs:** Workflow patterns visible in the frontend.
+
+**Files Created:**
+- `frontend/src/pages/Workflows.tsx`
+- `frontend/src/components/WorkflowCard.tsx`
+- `frontend/src/components/WorkflowTimeline.tsx`
+
+**Files Modified:**
+- `backend/app/services/analysis/behavior_engine.py` (call PatternDetector from build_profile)
+- `backend/app/api/v1/behavior.py` (enhance GET /profile/workflows)
+- `frontend/src/routes/index.tsx` (add /workflows route)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- `build_profile()` now calls `PatternDetector.detect_workflows()` and saves results
+- `GET /api/v1/profile/workflows` returns list of WorkflowPattern objects with full detail
+
+**Frontend Changes:**
+- `Workflows` page: list of detected workflows with frequency, consistency, confidence
+- `WorkflowCard` component: shows sequence (app icons), frequency, consistency bar, confidence badge
+- `WorkflowTimeline` component: visual timeline of the workflow sequence
+- Update `Insights` page to show workflow summary
+
+**API Endpoints:**
+- `GET /api/v1/profile/workflows` (enhanced)
+
+**Acceptance Criteria:**
+- Backend detects and saves workflows during profile build
+- API returns full workflow details (sequence, frequency, consistency, confidence)
+- Frontend Workflows page displays detected patterns
+- WorkflowCard shows sequence as app icons or names
+- Consistency is displayed as a bar (0%–100%)
+- Confidence badge shows correct color (green ≥ 0.8, yellow ≥ 0.6, gray < 0.6)
+
+**Manual Testing:**
+1. Start backend with sample activity data
+2. Run behavior profile build → verify workflows detected
+3. Start frontend → navigate to Workflows page
+4. Verify workflow cards display correctly
+5. Click a card → verify timeline shows the sequence
+
+**Definition of Done:** Workflows are detected, saved, and displayed in the frontend. All workflow tests pass.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 13, Sprint 10.
+
+---
+
+### Sprint 15 — Friction Detection Enhancement & Dashboard Integration
+
+**Objective:** Enhance friction detection with more signal types and integrate into the dashboard.
+
+**Inputs:** Sprint 9 (friction detector), Sprint 13 (pattern detector), Sprint 14 (frontend).
+
+**Outputs:** Rich friction signals visible in the dashboard with severity indicators.
+
+**Files Created:**
+- `backend/app/services/analysis/friction_detector.py` (enhanced)
+- `frontend/src/components/FrictionDashboard.tsx`
+- `frontend/src/components/FrictionHeatmap.tsx`
+
+**Files Modified:**
+- `backend/app/services/analysis/behavior_engine.py` (enhance friction detection)
+- `frontend/src/pages/Dashboard.tsx` (add friction panel)
+- `frontend/src/pages/Insights.tsx` (enhance friction display)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- Enhanced `FrictionDetector`:
+  - `detect_excessive_switching()` — >10 app switches per hour in any 1-hour window
+  - `detect_repeated_actions()` — same app sequence >5 times per day
+  - `detect_manual_processes()` — same set of apps opened within 5 min window, 3+ times per day
+  - `detect_abandoned_tabs()` — browser tabs open >48 hours (stub for browser phase)
+  - Each signal: type, severity (low/medium/high), count, context, threshold, recommendation_hint
+  - `calculate_friction_score()` — weighted sum of all signals
+
+**Frontend Changes:**
+- `FrictionDashboard` component: summary of friction score, top friction points
+- `FrictionHeatmap` component: hourly view of switching intensity
+- Enhanced Dashboard page with friction panel
+
+**API Endpoints:**
+- `GET /api/v1/profile/friction` (enhanced with severity + hints)
+
+**Acceptance Criteria:**
+- FrictionDetector identifies all 4 signal types from sample data
+- Severity is calculated correctly (high for >20 switches/hour, medium for 10-20, low for 5-10)
+- Friction score is a weighted aggregate (0.0–1.0)
+- Dashboard shows friction score with color coding
+- FrictionHeatmap shows hourly switching intensity
+- Each friction point has a recommendation_hint linking to opportunity templates
+
+**Manual Testing:**
+1. Create sample events with high switching activity
+2. Run friction detection → verify signals with correct severity
+3. Start frontend → navigate to Dashboard
+4. Verify friction panel shows score and top points
+5. Verify heatmap shows intensity by hour
+
+**Definition of Done:** All friction signal types detected, severity correct, dashboard displays friction data. Tests pass.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 13, Sprint 14.
+
+---
+
+## Phase 4: Browser Intelligence (Sprints 16-19)
+
+### Sprint 16 — Browser Intelligence Collector
+
+**Objective:** Implement the browser intelligence collector that captures history metadata, bookmarks, and search categorization.
+
+**Inputs:** Implementation Guide Section 8.3 (Browser Intelligence), Sprint 6 (collector pattern).
+
+**Outputs:** Browser intelligence collector that reads browser profiles locally and stores metadata.
+
+**Files Created:**
+- `backend/app/services/collector/browser_collector.py`
+- `backend/app/data/domain_categories.json`
+- `backend/tests/test_browser_collector.py`
+
+**Files Modified:**
+- `backend/app/services/collector/__init__.py` (add browser collector)
+- `backend/app/api/v1/activity.py` (add browser endpoints)
+- `backend/app/repositories/activity.py` (add browser methods)
+
+**Database Changes:** None (uses existing `browser_events` table).
+
+**Backend Changes:**
+- `BrowserCollector` class:
+  - `collect_history(days)` — reads browser history from SQLite profile files
+  - `collect_bookmarks()` — reads bookmark titles and URLs
+  - `collect_search_queries()` — extracts search queries from URL patterns
+  - `categorize_domain(url)` — maps domains to interest categories
+  - `extract_search_query(url)` — extracts query from search engine URLs
+- Platform: Windows only (Chrome, Edge, Firefox profile paths)
+- Privacy: Never reads page content, only metadata (URL, title, timestamp, duration)
+
+**Frontend Changes:** None.
+
+**API Endpoints:**
+- `POST /api/v1/browser/collect` — trigger manual browser collection
+- `GET /api/v1/browser/domains/top?days=7&limit=10`
+- `GET /api/v1/browser/bookmarks`
+- `GET /api/v1/browser/search-queries?days=7`
+
+**Acceptance Criteria:**
+- BrowserCollector reads Chrome history from profile SQLite file
+- Bookmarks are extracted with titles and domains
+- Search queries are extracted from Google/Reddit/etc. URLs
+- Domains are categorized using domain_categories.json
+- Collected data stored in `browser_events` table
+- API endpoints return correct data structures
+
+**Manual Testing:**
+1. Start browser, visit a few websites
+2. Run `BrowserCollector.collect_history(1)`
+3. Verify events stored in database
+4. Call API endpoints → verify correct data returned
+5. Verify search queries extracted from search engine URLs
+
+**Definition of Done:** Browser collector reads history, bookmarks, and search queries. All browser tests pass.
+
+**Estimated Time:** 120 minutes
+
+**Dependencies:** Sprint 6, Sprint 2.
+
+---
+
+### Sprint 17 — Browser Intelligence API & Frontend
+
+**Objective:** Expose browser intelligence data via API and display in the frontend.
+
+**Inputs:** Sprint 16 (browser collector), Sprint 10 (frontend patterns).
+
+**Outputs:** Browser data visible in the frontend with domain breakdown and search categories.
+
+**Files Created:**
+- `frontend/src/pages/BrowserIntelligence.tsx`
+- `frontend/src/components/DomainBreakdown.tsx`
+- `frontend/src/components/SearchCategoryChart.tsx`
+- `frontend/src/api/browser.ts`
+- `frontend/src/hooks/useBrowser.ts`
+- `backend/app/repositories/browser.py`
+- `backend/app/api/v1/browser.py`
+
+**Files Modified:**
+- `frontend/src/routes/index.tsx` (add /browser route)
+- `frontend/src/pages/Dashboard.tsx` (add browser summary)
+- `frontend/src/app.tsx` (add BrowserContext provider)
+- `backend/app/main.py` (include browser router)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- `BrowserRepository`: get_top_domains, get_bookmarks, get_search_categories
+- `GET /api/v1/browser/domains/top?days=7&limit=10`
+- `GET /api/v1/browser/bookmarks`
+- `GET /api/v1/browser/search-queries?days=7`
+
+**Frontend Changes:**
+- `BrowserIntelligence` page: domain breakdown, search categories, bookmark list
+- `DomainBreakdown` component: bar chart of top domains by visit count
+- `SearchCategoryChart` component: pie chart of search categories
+- `useBrowser` hook for data fetching
+- `BrowserContext` for shared state
+
+**API Endpoints:**
+- `GET /api/v1/browser/domains/top` (consumed)
+- `GET /api/v1/browser/bookmarks` (consumed)
+- `GET /api/v1/browser/search-queries` (consumed)
+
+**Acceptance Criteria:**
+- Browser data is displayed with top domains sorted by visit count
+- Search categories are shown as a pie chart
+- Bookmarks are listed with clickable links
+- Dashboard shows a summary of browser activity
+- Data refreshes correctly
+
+**Manual Testing:**
+1. Start backend, run browser collector
+2. Start frontend
+3. Navigate to BrowserIntelligence → verify domain breakdown
+4. Verify search categories chart
+5. Verify bookmarks list
+6. Check Dashboard → verify browser summary
+
+**Definition of Done:** Browser intelligence data is collected, stored, served via API, and displayed in the frontend.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 16, Sprint 10.
+
+---
+
+### Sprint 18 — Interest Detection Enhancement
+
+**Objective:** Enhance interest detection to include browser-based interests (websites, search categories).
+
+**Inputs:** Sprint 16 (browser data), Sprint 9 (interest detection).
+
+**Outputs:** Digital profile that includes browser-derived interests alongside application-based interests.
+
+**Files Created:**
+- `backend/tests/test_interest_detection.py`
+
+**Files Modified:**
+- `backend/app/services/analysis/behavior_engine.py` (enhance _detect_interests)
+- `backend/app/data/domain_categories.json` (expand categories)
+- `backend/app/api/v1/behavior.py` (enhance GET /profile)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- `_detect_interests()` now queries both activity_events and browser_events
+- Combines app-based and browser-based interests
+- Weights browser interests by time spent (visit_duration)
+- Domain categories: Development, Research, Finance, News, Entertainment, Social, Shopping
+- Interest confidence = (time_in_category / total_time) × consistency_factor
+
+**Frontend Changes:**
+- `frontend/src/components/InterestTag.tsx` (enhanced with confidence)
+- `frontend/src/pages/Insights.tsx` (show combined interests)
+
+**API Endpoints:**
+- `GET /api/v1/profile` (enhanced with browser interests)
+
+**Acceptance Criteria:**
+- Interests include both application-based and browser-based categories
+- Browser interests weighted by visit duration
+- Interest confidence is displayed as a percentage
+- Domain categories correctly map websites to interests
+- Profile combines app + browser data into a unified interest list
+
+**Manual Testing:**
+1. Collect browser data (Sprint 16)
+2. Run behavior engine → verify combined interests
+3. Check profile API → verify browser interests included
+4. Check frontend → verify interests display with confidence
+
+**Definition of Done:** Interest detection includes browser data, confidence scores are calculated, tests pass.
+
+**Estimated Time:** 60 minutes
+
+**Dependencies:** Sprint 16, Sprint 9.
+
+---
+
+### Sprint 19 — Browser Intelligence Data Aggregation
+
+**Objective:** Implement daily/weekly aggregation for browser data and integrate into reports.
+
+**Inputs:** Sprint 7 (daily reports), Sprint 16 (browser collector).
+
+**Outputs:** Browser data included in daily and weekly reports.
+
+**Files Created:**
+- `backend/app/services/reporting/browser_report.py`
+- `backend/tests/test_browser_report.py`
+
+**Files Modified:**
+- `backend/app/services/reporting/daily_report.py` (add browser section)
+- `backend/app/api/v1/activity.py` (enhance report endpoints)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- `BrowserReportService`:
+  - `get_daily_browser_report(user_id, date)` — top domains, search categories, bookmark count
+  - `get_weekly_browser_report(user_id, start_date)` — trend analysis
+- Daily report enhanced with browser section
+- Report includes: top 5 domains, search category breakdown, total browsing time
+
+**Frontend Changes:**
+- `frontend/src/components/BrowserReportCard.tsx`
+- Modify `frontend/src/pages/ActivityOverview.tsx` (add browser tab)
+
+**API Endpoints:**
+- `GET /api/v1/activity/report?date=...` (enhanced with browser data)
+
+**Acceptance Criteria:**
+- Daily report includes browser summary (top domains, search categories)
+- Weekly report shows browser trends
+- Browser time is correctly aggregated from browser_events
+- Search categories are summed across the report period
+
+**Manual Testing:**
+1. Collect browser data + activity data
+2. Generate daily report → verify browser section
+3. Generate weekly report → verify browser trends
+4. Check frontend → verify browser report card
+
+**Definition of Done:** Browser data aggregated into reports, all report tests pass.
+
+**Estimated Time:** 60 minutes
+
+**Dependencies:** Sprint 16, Sprint 11.
+
+---
+
+## Phase 5: AI Analysis Engine (Sprints 20-22)
+
+### Sprint 20 — Ollama Integration & AI Config
+
+**Objective:** Set up local LLM integration via Ollama and create the AI configuration system.
+
+**Inputs:** Implementation Guide Section 10 (AI Pipeline), Master Architecture §15.
+
+**Outputs:** Ollama integration that can be verified with a simple prompt.
+
+**Files Created:**
+- `backend/app/services/analysis/ai_analyzer.py`
+- `backend/app/services/ai/__init__.py`
+- `backend/app/services/ai/ollama_client.py`
+- `backend/app/core/ai_config.py`
+- `backend/tests/test_ai.py`
+
+**Files Modified:**
+- `backend/app/main.py` (add AI health check endpoint)
+- `backend/app/api/v1/analysis.py` (new)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- `OllamaClient` class:
+  - `generate(prompt, system_prompt, model)` — calls Ollama HTTP API
+  - `is_available()` — checks if Ollama is running
+  - `get_models()` — lists available local models
+- `AIConfig` pydantic model:
+  - `enabled: bool`, `endpoint: str`, `model: str`, `max_tokens: int`, `temperature: float`
+- `LLMAuditLogger` — logs all AI interactions to `logs/llm_audit.log`
+- Default system prompt enforcing scope constraint (recommendation-only)
+- API endpoint: `GET /api/v1/analysis/ai-status`
+
+**Frontend Changes:**
+- `frontend/src/components/AIStatusIndicator.tsx`
+
+**API Endpoints:**
+- `GET /api/v1/analysis/ai-status` — returns LLM connection status and available models
+- `POST /api/v1/analysis/test` — test LLM with a simple prompt (dev only)
+
+**Acceptance Criteria:**
+- OllamaClient correctly detects if Ollama is running (default: http://127.0.0.1:11434)
+- `generate()` returns text from the LLM
+- AIConfig is configurable via environment variables
+- LLMAuditLogger records all interactions
+- System prompt enforces recommendation-only scope
+- AI status endpoint returns correct availability
+
+**Manual Testing:**
+1. Install Ollama, pull `llama3` model
+2. Start Ollama (`ollama serve`)
+3. Start backend → check AI status endpoint returns available
+4. Test with a simple prompt → verify response
+5. Check `logs/llm_audit.log` → verify interaction logged
+
+**Definition of Done:** Ollama integration works, AI config system in place, audit logging functional, system prompt enforces constraints.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 2, Sprint 5.
+
+---
+
+### Sprint 21 — Insight Generation
+
+**Objective:** Implement the AI analysis service that generates human-readable insights from behavior summaries.
+
+**Inputs:** Sprint 20 (Ollama integration), Sprint 9 (behavior profile), Implementation Guide Section 10.
+
+**Outputs:** AIAnalysisService that produces insights from behavior data.
+
+**Files Created:**
+- `backend/app/services/analysis/ai_analyzer.py` (full implementation)
+- `backend/tests/test_ai_analyzer.py`
+
+**Files Modified:**
+- `backend/app/api/v1/analysis.py` (add insights endpoint)
+
+**Database Changes:**
+- Add `insights` table to store generated insights
+
+**Backend Changes:**
+- `AIAnalysisService` class:
+  - `generate_insights(user_id)` — builds behavior summary, sends to LLM, parses insights
+  - `_build_behavior_summary(profile)` — creates JSON summary from behavior profile
+  - `_build_system_prompt()` — the scope-constraining system prompt
+  - `_parse_insights(response)` — parses LLM response into structured insight objects
+- Behavior summary includes: top apps, detected workflows, friction signals, interests (NO raw data)
+- Insights are stored in `insights` table with: title, description, category, evidence_ref, created_at
+- LLMAuditLogger records each analysis request
+
+**Frontend Changes:**
+- `frontend/src/components/InsightCard.tsx`
+- `frontend/src/api/analysis.ts`
+
+**API Endpoints:**
+- `GET /api/v1/analysis/insights` — get generated insights
+- `POST /api/v1/analysis/generate` — trigger insight generation (admin/dev only)
+
+**Acceptance Criteria:**
+- Behavior summary is generated as structured JSON (no raw personal data)
+- LLM response is parsed into structured insight objects
+- Insights are stored in database with evidence references
+- System prompt is correctly applied
+- AI audit log records the interaction
+- API endpoint returns list of insights
+
+**Manual Testing:**
+1. Run behavior engine to create a profile
+2. Start Ollama
+3. Call `generate_insights()` → verify insights returned
+4. Check insights are stored in database
+5. Check audit log → verify interaction recorded
+6. Check API endpoint → verify insights returned
+
+**Definition of Done:** AI analysis generates structured insights from behavior data, respects scope constraints, all tests pass.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 20, Sprint 9.
+
+---
+
+### Sprint 22 — Recommendation Template Engine
+
+**Objective:** Implement the recommendation template engine that maps friction signals to opportunity templates.
+
+**Inputs:** Implementation Guide Section 11 (Recommendation Engine), Sprint 15 (friction detection), Master Architecture §16.
+
+**Outputs:** Template engine that generates structured recommendations from behavior insights.
+
+**Files Created:**
+- `backend/app/services/recommendations/opportunity_engine.py`
+- `backend/app/services/recommendations/ranking_service.py`
+- `backend/app/services/recommendations/templates.py`
+- `backend/app/data/recommendation_templates.json`
+- `backend/tests/test_recommendations.py`
+
+**Files Modified:**
+- `backend/app/api/v1/recommendations.py` (add generate endpoint)
+- `backend/app/repositories/recommendations.py` (add template methods)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- `RecommendationTemplate` pydantic model: name, friction_type, title_template, description_template, category, default_confidence, benefit_estimate_template
+- `TemplateEngine` class:
+  - `match_template(friction_signal)` — maps friction signal to a template
+  - `render_template(template, friction_signal, profile)` — fills template with data
+  - Templates stored in `recommendation_templates.json`
+- `OpportunityEngineService` class:
+  - `generate_recommendations(user_id)` — for each friction signal, match + render template
+  - `_rank_recommendations(recs, profile)` — score by confidence, benefit, relevance
+  - `_filter_existing(recs, user_id)` — don't repeat dismissed recommendations
+- `RankingService`:
+  - `score_recommendation(rec, profile, feedback_history)` — composite score
+  - Factors: 0.4×confidence, 0.3×benefit, 0.2×relevance, 0.1×feedback
+
+**Frontend Changes:** None.
+
+**API Endpoints:**
+- `POST /api/v1/recommendations/generate` — trigger recommendation generation (dev/admin)
+- `GET /api/v1/recommendations` (enhanced with generated recommendations)
+
+**Acceptance Criteria:**
+- Template engine correctly matches friction signals to templates
+- Templates render with friction-specific data (counts, app names)
+- Recommendations are ranked by composite score
+- Dismissed recommendations are not re-generated
+- Category is correctly assigned (app_idea, automation, workflow_improvement)
+- Evidence is linked to friction signals
+
+**Manual Testing:**
+1. Create friction signals in the database
+2. Run `generate_recommendations()` → verify recommendations created
+3. Check each recommendation has: title, description, category, evidence, confidence
+4. Verify ranking is correct (high-confidence first)
+5. Verify dismissed recommendations are filtered
+
+**Definition of Done:** Template engine generates and ranks recommendations correctly, all recommendation tests pass.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 21, Sprint 15, Sprint 19 (recommendation repository).
+
+---
+
+## Phase 6: Recommendation Engine (Sprints 23-25)
+
+### Sprint 23 — Recommendation Generation & API
+
+**Objective:** Wire up recommendation generation to run automatically and expose via API.
+
+**Inputs:** Sprint 22 (template engine), Sprint 11 (daily reports pattern).
+
+**Outputs:** Recommendations are generated on a schedule and accessible via API.
+
+**Files Created:**
+- `backend/app/services/scheduling/recommendation_scheduler.py`
+- `backend/tests/test_scheduler.py`
+
+**Files Modified:**
+- `backend/app/main.py` (start scheduler)
+- `backend/app/api/v1/recommendations.py` (ensure endpoints work)
+- `backend/app/services/analysis/behavior_engine.py` (call recommendation generation)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- `RecommendationScheduler` class:
+  - `schedule_daily()` — runs recommendation generation every 24 hours
+  - `run_now()` — immediate generation (for testing)
+  - Checks if observation period is complete before generating
+- Background task: after behavior profile is built, trigger recommendation generation
+- `GET /api/v1/recommendations` returns recommendations with full evidence
+- `GET /api/v1/recommendations/{id}` returns full detail with evidence + similar tools
+
+**Frontend Changes:**
+- `frontend/src/components/RecommendationCard.tsx` (full implementation)
+- `frontend/src/pages/Recommendations.tsx`
+
+**API Endpoints:**
+- `GET /api/v1/recommendations` (enhanced with evidence)
+- `GET /api/v1/recommendations/{id}` (enhanced with detail)
+- `POST /api/v1/recommendations/generate` (trigger generation)
+
+**Acceptance Criteria:**
+- Recommendations are generated after profile build completes
+- Scheduler runs daily (configurable interval)
+- Each recommendation has: title, description, category, confidence, evidence, potential_benefit
+- Evidence is linked to specific friction signals and workflow patterns
+- API returns correctly structured recommendations
+- Duplicate recommendations are not generated
+
+**Manual Testing:**
+1. Complete observation period (set onboarding_complete=true)
+2. Run behavior engine + recommendation generation
+3. Call `GET /api/v1/recommendations` → verify recommendations returned
+4. Check recommendation details → verify evidence links
+5. Run again → verify no duplicates
+
+**Definition of Done:** Recommendations are generated, stored, and served via API with full evidence. Scheduler works.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 22, Sprint 14.
+
+---
+
+### Sprint 24 — Recommendation Frontend
+
+**Objective:** Create the full recommendations frontend with list view, detail view, and feedback integration.
+
+**Inputs:** Sprint 23 (API), Sprint 8 (frontend patterns).
+
+**Outputs:** Fully functional recommendations UI.
+
+**Files Created:**
+- `frontend/src/pages/Recommendations.tsx`
+- `frontend/src/components/RecommendationCard.tsx`
+- `frontend/src/components/RecommendationDetail.tsx`
+- `frontend/src/components/FeedbackButtons.tsx`
+- `frontend/src/api/recommendations.ts`
+- `frontend/src/hooks/useRecommendations.ts`
+- `frontend/src/contexts/RecommendationContext.tsx`
+
+**Files Modified:**
+- `frontend/src/routes/index.tsx` (add /recommendations routes)
+- `frontend/src/pages/Dashboard.tsx` (add recommendation preview)
+
+**Database Changes:** None.
+
+**Backend Changes:** None (uses existing endpoints).
+
+**Frontend Changes:**
+- `Recommendations` page: list view with filters (status, category, min confidence)
+- `RecommendationCard`: title, description, category tag, confidence badge, evidence summary
+- `RecommendationDetail`: full recommendation with complete evidence, similar tools (future field), feedback buttons
+- `FeedbackButtons`: Useful / Not Useful / Ignore with optional comment
+- API client for recommendation endpoints
+- `RecommendationContext` for shared state
+- `useRecommendations` hook
+
+**API Endpoints:**
+- `GET /api/v1/recommendations` (consumed)
+- `GET /api/v1/recommendations/{id}` (consumed)
+- `PUT /api/v1/recommendations/{id}/status` (consumed)
+- `POST /api/v1/feedback/` (consumed)
+
+**Acceptance Criteria:**
+- Recommendations list shows cards with title, description, confidence
+- Filtering by status (new/viewed/accepted/dismissed) works
+- Filtering by category works
+- Clicking a card opens detail view with full evidence
+- Feedback buttons submit correctly and update recommendation status
+- Confidence badge shows correct color
+- Loading states and error handling work
+
+**Manual Testing:**
+1. Start backend with data and generated recommendations
+2. Start frontend → navigate to Recommendations
+3. Verify list of recommendations displays
+4. Apply filters → verify filtering works
+5. Click a recommendation → verify detail view
+6. Click "Useful" → verify feedback submitted, status updated
+7. Click "Ignore" → verify recommendation disappears from list
+
+**Definition of Done:** Recommendations UI is fully functional, all components render, feedback works, all component tests pass.
+
+**Estimated Time:** 120 minutes
+
+**Dependencies:** Sprint 23, Sprint 8, Sprint 10 (frontend patterns).
+
+---
+
+### Sprint 25 — Dashboard Integration & Data Visualization
+
+**Objective:** Integrate all collected data into a cohesive dashboard with charts and visualizations.
+
+**Inputs:** Sprint 7 (activity data), Sprint 14 (workflows), Sprint 17 (browser), Sprint 23 (recommendations).
+
+**Outputs:** Polished dashboard showing all aspects of the user's digital life.
+
+**Files Created:**
+- `frontend/src/components/TimeUsageChart.tsx` (full implementation)
+- `frontend/src/components/WorkflowSummary.tsx`
+- `frontend/src/components/BrowserSummary.tsx`
+- `frontend/src/components/RecommendationPreview.tsx`
+
+**Files Modified:**
+- `frontend/src/pages/Dashboard.tsx` (full implementation)
+
+**Database Changes:** None.
+
+**Backend Changes:** None.
+
+**Frontend Changes:**
+- `Dashboard` page: 4 main sections (Time Usage, Workflows, Browser, Recommendations)
+- `TimeUsageChart`: bar chart of top applications by time (Chart.js or lightweight)
+- `WorkflowSummary`: cards showing detected workflows with frequency
+- `BrowserSummary`: top domains with visit counts
+- `RecommendationPreview`: 3 most recent recommendations with confidence
+- Data refresh polling (every 30 seconds when dashboard is active)
+
+**API Endpoints:**
+- `GET /api/v1/activity/today` (consumed)
+- `GET /api/v1/profile/workflows` (consumed)
+- `GET /api/v1/browser/domains/top` (consumed)
+- `GET /api/v1/recommendations?limit=3&status=new` (consumed)
+
+**Acceptance Criteria:**
+- Dashboard shows today's time breakdown by application
+- Workflow summary shows detected workflows with frequency
+- Browser summary shows top domains
+- Recommendation preview shows 3 most recent recommendations
+- All data refreshes correctly
+- Charts are readable and color-coded
+- Loading states show while data loads
+
+**Manual Testing:**
+1. Start backend with all collectors running
+2. Start frontend → navigate to Dashboard
+3. Verify all 4 sections display data
+4. Wait 30 seconds → verify data refreshes
+5. Click on a recommendation → verify navigates to detail
+
+**Definition of Done:** Dashboard is fully functional with all data visualizations, integration tests pass.
+
+**Estimated Time:** 120 minutes
+
+**Dependencies:** Sprints 7, 14, 17, 23, 24.
+
+---
+
+## Phase 7: Feedback System (Sprints 26-27)
+
+### Sprint 26 — Feedback Processing & Profile Improvement
+
+**Objective:** Implement feedback processing that uses user ratings to improve future recommendations.
+
+**Inputs:** Implementation Guide Section 4.10 (FeedbackService), Sprint 24 (frontend feedback).
+
+**Outputs:** Feedback system that adjusts recommendation relevance based on user ratings.
+
+**Files Created:**
+- `backend/app/services/feedback_service.py`
+- `backend/app/services/recommendations/relevance_learner.py`
+- `backend/tests/test_feedback.py`
+
+**Files Modified:**
+- `backend/app/api/v1/feedback.py` (enhance)
+- `backend/app/api/v1/recommendations.py` (pass feedback to ranking)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- `FeedbackService` class:
+  - `process_feedback(feedback)` — records feedback, updates recommendation status
+  - `get_feedback_history(user_id)` — all feedback with timestamps
+  - `get_recommendation_ratings(rec_id)` — ratings for a specific recommendation
+- `RelevanceLearner` class:
+  - `adjust_user_preferences(user_id)` — updates user's preference weights based on feedback
+  - `_category_feedback_score(category)` — average rating per category
+  - `_friction_type_feedback_score(friction_type)` — average rating per friction type
+  - These scores adjust the `relevance` factor in recommendation ranking
+- When user rates "Useful": boost similar recommendations (+0.1 to relevance for same category/friction type)
+- When user rates "Not Useful" or "Ignore": reduce similar recommendations (-0.15)
+
+**Frontend Changes:**
+- `frontend/src/components/FeedbackHistory.tsx`
+
+**API Endpoints:**
+- `POST /api/v1/feedback/` (enhanced)
+- `GET /api/v1/feedback/history` — user's feedback history
+
+**Acceptance Criteria:**
+- Feedback is recorded with recommendation_id, user_id, rating, comment
+- Feedback history is retrievable
+- Category-level feedback scores are calculated
+- Friction type feedback scores are calculated
+- Relevance learner adjusts recommendation scores based on feedback
+- Feedback history page displays in the frontend
+
+**Manual Testing:**
+1. Submit 3 "Useful" ratings for app_idea recommendations
+2. Submit 2 "Not Useful" ratings for automation recommendations
+3. Run recommendation generation → verify app_ideas get higher scores
+4. Check feedback history API → verify records correct
+5. Check frontend FeedbackHistory → verify display
+
+**Definition of Done:** Feedback system records ratings, adjusts recommendation relevance, all feedback tests pass.
+
+**Estimated Time:** 90 minutes
+
+**Dependencies:** Sprint 23, Sprint 24.
+
+---
+
+### Sprint 27 — Settings Page & Data Export
+
+**Objective:** Implement the full settings page with data export and deletion controls.
+
+**Inputs:** Implementation Guide Section 12 (Security & Privacy), Sprint 12 (onboarding/settings API).
+
+**Outputs:** Settings page with permissions, observation settings, data export, and data deletion.
+
+**Files Created:**
+- `frontend/src/pages/Settings.tsx`
+- `frontend/src/components/DataExporter.tsx`
+- `frontend/src/components/PermissionToggle.tsx`
+- `frontend/src/components/ObservationSettings.tsx`
+
+**Files Modified:**
+- `frontend/src/routes/index.tsx` (add /settings route)
+- `frontend/src/pages/Dashboard.tsx` (add settings link)
+
+**Database Changes:** None.
+
+**Backend Changes:**
+- `POST /api/v1/export` — returns file path of exported JSON
+- `DELETE /api/v1/data` — deletes all data, resets observation state
+- `GET /api/v1/settings` — returns current settings
+- `PUT /api/v1/settings` — updates settings
+
+**Frontend Changes:**
+- `Settings` page: 3 sections (Permissions, Observation, Data Controls)
+- `PermissionToggle`: toggle for each permission (applications, browser, files)
+- `ObservationSettings`: select observation period (7/14/30 days), restart observation button
+- `DataExporter`: export button with progress, delete button with confirmation
+
+**API Endpoints:**
+- `GET /api/v1/settings` (consumed)
+- `PUT /api/v1/settings` (consumed)
+- `POST /api/v1/export` (consumed)
+- `DELETE /api/v1/data` (consumed)
+
+**Acceptance Criteria:**
+- Settings page shows all permissions as toggles
+- Observation period selector works (7/14/30 days)
+- "Restart Observation" button resets onboarding state
+- Data export produces a complete JSON file
+- Data deletion confirms before proceeding
+- Settings persist across sessions
+- Error handling for export/delete failures
+
+**Manual Testing:**
+1. Start frontend → navigate to Settings
+2. Toggle permissions → verify saved via API
+3. Change observation period → verify saved
+4. Click "Export Data" → verify JSON file downloaded
+5. Click "Delete All Data" → confirm → verify all data deleted
+6. Restart observation → verify onboarding flow restarts
+
+**Definition of Done:** Settings page is fully functional, data export/deletion works, all component tests pass.
+
+**Estimated Time:** 120 minutes
+
+**Dependencies:** Sprint 12, Sprint 23.
+
+---
+
+## Phase 8: Advanced Features (Sprint 28)
+
+### Sprint 28 — Predictive Insights & Knowledge Graph Preview
+
+**Objective:** Implement predictive insights (before the user needs something) and a preview of the personal knowledge graph.
+
+**Inputs:** Implementation Guide Section 9, Master Architecture §19 (Future Expansion).
+
+**Outputs:** Predictive insight engine and knowledge graph preview.
+
+**Files Created:**
+- `backend/app/services/analysis/predictive_insights.py`
+- `backend/app/services/analysis/knowledge_graph.py`
+- `backend/tests/test_predictive.py`
+- `frontend/src/components/InsightCard.tsx` (enhanced)
+- `frontend/src/pages/Insights.tsx` (enhanced)
+- `frontend/src/components/KnowledgeGraphPreview.tsx`
+
+**Files Modified:**
+- `backend/app/api/v1/analysis.py` (add insights endpoints)
+- `backend/app/db/models.py` (add insights table columns)
+
+**Database Changes:**
+- Add `insights` table: id, user_id, title, description, category, confidence, evidence_ref, created_at, predictive (boolean)
+
+**Backend Changes:**
+- `PredictiveInsightsService` class:
+  - `generate_predictions(user_id)` — based on behavioral patterns, predict future needs
+  - Example: "You typically start a development workflow at 9 AM" → "Consider a workspace launcher for morning startup"
+  - Uses temporal patterns from daily/hourly aggregation
+- `KnowledgeGraphService` (preview):
+  - `build_graph(user_id)` — constructs a simplified graph of apps, workflows, and friction
+  - `get_relationships(app_or_workflow_id)` — returns connected nodes
+  - Stored as JSON in the `insights` table for now (graph database is future)
+- Insights API: `GET /api/v1/analysis/insights` returns all insights (past + predictive)
+- Insights API: `GET /api/v1/analysis/insights/predictive` returns only predictive insights
+
+**Frontend Changes:**
+- Enhanced `Insights` page: two tabs (Historical Insights, Predictive Insights)
+- `InsightCard` component: shows insight with category, confidence, evidence link
+- `KnowledgeGraphPreview`: simplified graph visualization (nodes and edges)
+
+**API Endpoints:**
+- `GET /api/v1/analysis/insights` — all insights
+- `GET /api/v1/analysis/insights/predictive` — predictive insights only
+- `GET /api/v1/analysis/knowledge-graph` — simplified graph data
+
+**Acceptance Criteria:**
+- Predictive insights are generated from temporal patterns
+- Knowledge graph preview shows apps, workflows, and friction as connected nodes
+- Insights page has two tabs (historical + predictive)
+- Each insight has evidence reference
+- Predictive insights have higher specificity (time-based triggers)
+
+**Manual Testing:**
+1. Generate enough activity data to have temporal patterns
+2. Run predictive insights → verify predictions based on time-of-day patterns
+3. Check knowledge graph endpoint → verify node/edge structure
+4. Navigate to Insights page → verify both tabs work
+5. Verify predictive insights have time-based triggers
+
+**Definition of Done:** Predictive insights generate from temporal patterns, knowledge graph preview works, all tests pass.
+
+**Estimated Time:** 120 minutes
+
+**Dependencies:** Sprint 22, Sprint 23.
+
+---
+
+## Sprint Summary Table
+
+| Sprint | Phase | Objective | Est. Time |
+|--------|-------|-----------|-----------|
+| 1 | Foundation | Project scaffolding & Tauri shell | 60 min |
+| 2 | Foundation | Database setup & schema | 90 min |
+| 3 | Foundation | Core repositories | 90 min |
+| 4 | Foundation | API CRUD layer | 120 min |
+| 5 | Foundation | Backend tests | 120 min |
+| 6 | Observation | Application monitor collector | 90 min |
+| 7 | Observation | Today's summary & history API | 90 min |
+| 8 | Observation | Basic observation dashboard | 120 min |
+| 9 | Digital Profile | Interest detection & digital profile | 120 min |
+| 10 | Digital Profile | Profile API & frontend display | 90 min |
+| 11 | Digital Profile | Daily reports & usage summaries | 90 min |
+| 12 | Digital Profile | Onboarding flow & permission gate | 120 min |
+| 13 | Workflow Detection | Pattern detector (sequential mining) | 90 min |
+| 14 | Workflow Detection | Workflow API & frontend | 90 min |
+| 15 | Workflow Detection | Friction enhancement & dashboard | 90 min |
+| 16 | Browser Intelligence | Browser collector | 120 min |
+| 17 | Browser Intelligence | Browser API & frontend | 90 min |
+| 18 | Browser Intelligence | Interest detection enhancement | 60 min |
+| 19 | Browser Intelligence | Browser data aggregation | 60 min |
+| 20 | AI Analysis | Ollama integration & AI config | 90 min |
+| 21 | AI Analysis | Insight generation | 90 min |
+| 22 | AI Analysis | Recommendation template engine | 90 min |
+| 23 | Recommendation | Recommendation generation & API | 90 min |
+| 24 | Recommendation | Recommendation frontend | 120 min |
+| 25 | Recommendation | Dashboard integration & viz | 120 min |
+| 26 | Feedback | Feedback processing & profile improvement | 90 min |
+| 27 | Feedback | Settings page & data export | 120 min |
+| 28 | Advanced | Predictive insights & knowledge graph | 120 min |
+| | | **Total: 28 sprints** | **~34 hours** |
+
+---
+
+## Notes for AI Agents
+
+### Sprint Order & Parallelization
+
+- Sprints within the same phase must be sequential (each depends on the previous).
+- Sprint 12 (Onboarding) depends on Sprint 9 (profile) but can proceed once profile API exists.
+- Sprint 20 (AI/Ollama) can be developed in parallel with Sprints 16-19 (Browser) once the backend foundation is stable.
+- Sprint 28 (Predictive Insights) is a stretch goal and can be deprioritized if time is constrained.
+
+### Key Dependencies
+
+```
+Sprint 1 → 2 → 3 → 4 → 5
+                    ↓
+                    6 → 7 → 8
+                          ↓
+                    9 → 10 → 11 → 12
+                          ↓
+                  13 → 14 → 15
+               → 16 → 17 → 18 → 19
+                          ↓
+              20 → 21 → 22 → 23 → 24 → 25
+                                          ↓
+                              26 → 27 → 28
+```
+
+### Acceptance Criteria
+
+- Every sprint's acceptance criteria MUST pass before marking the sprint done.
+- Manual testing steps are not optional — run them every time.
+- Do not skip or "stub out" acceptance criteria for velocity. Stub only explicitly marked "future" features.
+
+### File Discipline
+
+- Modify ONLY files listed in the sprint. If you must touch an extra file, add a note and keep the change minimal.
+- Backend Python modules: `snake_case.py`
+- Backend classes: `PascalCase`
+- Frontend components: `PascalCase.tsx`
+- Frontend hooks: `useCamelCase.ts`
+- Tests: `test_*.py` or `*.test.tsx`
+
+### The Scope Constraint (Must Never Be Violated)
+
+- The system MUST NOT generate code, build apps, or produce source files.
+- The system MUST ONLY produce recommendations, insights, and opportunity descriptions.
+- If a feature request or user feedback suggests app generation, redirect to recommendation-only output.
+- The LLM system prompt enforces this. The audit log tracks violations.
+
+---
+
+*This is Document 3 of 3. For architecture, see `docs/01_Master_Architecture.md`. For implementation details, see `docs/02_Implementation_Guide.md`.*
