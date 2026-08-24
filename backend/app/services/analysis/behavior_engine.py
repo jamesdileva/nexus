@@ -101,6 +101,9 @@ class BehaviorEngineService:
                 "interest_confidence": interest_confidence,
             },
         )
+        # A rebuild supersedes prior snapshots: exactly one active profile
+        # per user, so stale rows are never mistaken for current evidence.
+        self.behavior_repository.deactivate_profiles(user_id)
         saved = self.behavior_repository.save_profile(profile)
         # Sprint 23: profile build completion triggers recommendation
         # generation (gated on the observation period; never raises).

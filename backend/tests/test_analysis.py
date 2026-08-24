@@ -5,11 +5,11 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.api.v1.onboarding import find_default_user
 from app.db.connection import get_session
-from app.db.models import ActivityEvent, User, WorkflowPattern
+from app.db.models import ActivityEvent, BehaviorProfile, User, WorkflowPattern
 from app.main import app
 from app.repositories.activity import ActivityEventCreate, ActivityRepository
 from app.repositories.behavior import BehaviorRepository
@@ -388,6 +388,37 @@ class TestBuildProfile:
         assert [w.name for w in workflows] == ["code.exe -> chrome.exe"]
         saved_id = workflows[0].id
         assert first.workflows == [saved_id]
+
+    def test_rebuild_supersedes_prior_active_profiles(self, seeded_user, session):
+        ActivityRepository(session).bulk_create(_bulk_events("u-1"))
+        repo = BehaviorRepository(session)
+
+        first = BehaviorEngineService(session).build_profile("u-1")
+        second = BehaviorEngineService(session).build_profile("u-1")
+
+        profiles = list(session.exec(select(BehaviorProfile)).all())
+        assert len(profiles) == 2
+        active = [p for p in profiles if p.active]
+        assert len(active) == 1 and active[0].id == second.id
+        assert first.active is False
+        assert repo.get_latest_profile("u-1").id == second.id
+
+    def test_supersede_is_scoped_to_the_profile_owner(self, seeded_user, session):
+        other = User(id="u-2", name="Other", observation_start=ANCHOR - timedelta(days=7))
+        session.add(other)
+        session.commit()
+        ActivityRepository(session).bulk_create(_bulk_events("u-1"))
+
+        BehaviorEngineService(session).build_profile("u-1")
+        other_first = BehaviorEngineService(session).build_profile("u-2")
+        BehaviorEngineService(session).build_profile("u-1")
+
+        others = [
+            p
+            for p in session.exec(select(BehaviorProfile)).all()
+            if p.user_id == "u-2"
+        ]
+        assert [p.id for p in others if p.active] == [other_first.id]
 
     def test_rebuild_purges_stale_and_reuses_detected_row_ids(self, seeded_user, session):
         BehaviorRepository(session).save_workflow(

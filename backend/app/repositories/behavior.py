@@ -19,6 +19,20 @@ class BehaviorRepository(BaseRepository):
         self.session.refresh(profile)
         return profile
 
+    def deactivate_profiles(self, user_id: str) -> None:
+        """Mark all of the user's active profiles inactive."""
+        stale = self.session.exec(
+            select(BehaviorProfile).where(
+                BehaviorProfile.user_id == user_id,
+                BehaviorProfile.active == True,  # noqa: E712
+            )
+        ).all()
+        for profile in stale:
+            profile.active = False
+            self.session.add(profile)
+        if stale:
+            self.session.commit()
+
     def get_latest_profile(self, user_id: str) -> Optional[BehaviorProfile]:
         """Most recent active profile for the user, or None."""
         statement = (
