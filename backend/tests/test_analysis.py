@@ -1,5 +1,6 @@
 """Sprint 9 tests: BehaviorEngineService, PatternDetector, FrictionDetector."""
 
+import re
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -136,6 +137,50 @@ class TestSwitchingSeverityBands:
         ]
         assert signals[0]["count"] == 23
         assert signals[0]["severity"] == "high"
+
+    def test_detect_never_emits_low_severity(self):
+        detector = FrictionDetector()
+        mornings = [
+            _evt("outlook.exe", timestamp=ANCHOR.replace(hour=8) - timedelta(days=offset))
+            for offset in range(3)
+        ]
+        stale_visit = _evt(
+            "chrome.exe",
+            timestamp=ANCHOR - timedelta(hours=72),
+            event_type="browser_visit",
+            url="https://old.example.com/article",
+        )
+        repeated = _alternating("chrome.exe", "slack.exe", 12, ANCHOR.replace(hour=10), 5)
+        switching = _alternating("code.exe", "chrome.exe", 14, ANCHOR.replace(hour=9), 4)
+        signals = (
+            detector.detect(mornings)
+            + detector.detect(repeated)
+            + detector.detect(switching)
+            + detector.detect([stale_visit], now=ANCHOR)
+        )
+        assert len(signals) >= 4
+        assert {s["severity"] for s in signals}.isdisjoint({"low"})
+
+
+class TestHeatmapContextContract:
+    # Mirrors SWITCHING_CONTEXT_RE in frontend FrictionHeatmap.tsx, which
+    # silently skips any excessive_switching context it cannot parse.
+    FRONTEND_SWITCHING_CONTEXT_RE = re.compile(r"(\d{4}-\d{2}-\d{2}) (\d{2}):00")
+
+    def test_switching_context_matches_frontend_heatmap_regex(self):
+        events = _alternating("code.exe", "chrome.exe", 24, ANCHOR.replace(hour=9), 2)
+        signals = [
+            s
+            for s in FrictionDetector().detect(events)
+            if s["type"] == "excessive_switching"
+        ]
+        assert signals
+        for signal in signals:
+            match = self.FRONTEND_SWITCHING_CONTEXT_RE.search(signal["context"])
+            assert match is not None, f"heatmap cannot parse: {signal['context']!r}"
+            day, hour = match.groups()
+            assert int(hour) < 24
+            assert f"{day} {hour}:00" in signal["context"]
 
 
 class TestRecommendationHints:

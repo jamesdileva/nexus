@@ -92,7 +92,13 @@ class FrictionDetector:
 
     @staticmethod
     def switching_severity(switches: float) -> str:
-        """Band switches-per-hour into low (5-10), medium (11-20), high (>20)."""
+        """Band switches-per-hour into low (5-10), medium (11-20), high (>20).
+
+        detect_excessive_switching only flags hours above
+        SWITCHES_PER_HOUR_THRESHOLD (>10), so detection emits medium/high
+        only; the low band is reserved headroom below the detection gate
+        (locked by test_detect_never_emits_low_severity).
+        """
         if switches > SWITCHES_HIGH_SEVERITY_THRESHOLD:
             return "high"
         if switches > SWITCHES_PER_HOUR_THRESHOLD:

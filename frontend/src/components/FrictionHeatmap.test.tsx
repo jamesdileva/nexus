@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { FrictionSignal } from '../api/behavior';
 import FrictionHeatmap, { switchingByHour } from './FrictionHeatmap';
 
+// Context must mirror the backend format from
+// backend/app/services/analysis/friction_detector.py ('<n> app switches
+// during <YYYY-MM-DD> <HH>:00'); SWITCHING_CONTEXT_RE silently skips
+// anything else (contract-locked by backend TestHeatmapContextContract).
 function switching(context: string, count = 14): FrictionSignal {
   return {
     type: 'excessive_switching',
