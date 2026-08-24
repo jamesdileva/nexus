@@ -1,18 +1,32 @@
-"""Analysis API: local LLM status and dev-only connectivity test."""
+"""Analysis API: local LLM status, dev test, and insight generation."""
 
 from __future__ import annotations
 
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+from sqlmodel import Session
 
+from app.api.v1.onboarding import current_user_id
 from app.core.ai_config import load_ai_config
+from app.db.connection import get_session
+from app.repositories.insights import InsightRepository
 from app.services.ai.ollama_client import DEFAULT_SYSTEM_PROMPT, OllamaClient
+from app.services.analysis.ai_analyzer import (
+    AIDisabledError,
+    AIAnalysisService,
+    AIUnavailableError,
+    NoBehaviorProfileError,
+)
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
 
 TEST_PROMPT_MAX_CHARS = 2000
+
+SessionDep = Annotated[Session, Depends(get_session)]
+UserIdDep = Annotated[str, Depends(current_user_id)]
 
 
 class AIStatusResponse(BaseModel):
@@ -79,3 +93,55 @@ def ai_test(payload: AITestRequest) -> AITestResponse:
         model=config.model,
         system_prompt_preview=DEFAULT_SYSTEM_PROMPT[:120],
     )
+
+
+class InsightRead(BaseModel):
+    """A single generated insight as returned by the API."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    title: str
+    description: str
+    category: str
+    evidence_ref: list[Any] = Field(default_factory=list)
+    created_at: datetime
+
+
+class InsightListResponse(BaseModel):
+    """Page of stored insights plus the total count."""
+
+    insights: list[InsightRead]
+    total: int
+
+
+class GenerateInsightsResponse(BaseModel):
+    """Result of one insight-generation pass."""
+
+    generated: int
+    insights: list[InsightRead]
+
+
+@router.get("/insights", response_model=InsightListResponse)
+def list_insights(session: SessionDep, user_id: UserIdDep) -> InsightListResponse:
+    """Generated insights for the current user, newest first."""
+    insights = InsightRepository(session).get_multi(user_id)
+    return InsightListResponse(insights=insights, total=len(insights))
+
+
+@router.post("/generate", response_model=GenerateInsightsResponse)
+def generate_insights(
+    session: SessionDep, user_id: UserIdDep
+) -> GenerateInsightsResponse:
+    """Dev/admin trigger: one insight generation pass (local single-user app)."""
+    try:
+        generated = AIAnalysisService(session).generate_insights(user_id)
+    except AIDisabledError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except AIUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except NoBehaviorProfileError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - surfaced as 502 to the caller
+        raise HTTPException(status_code=502, detail=f"LLM request failed: {exc}") from exc
+    return GenerateInsightsResponse(generated=len(generated), insights=generated)

@@ -176,11 +176,29 @@ class Feedback(SQLModel, table=True):
     created_at: datetime = Field(default_factory=_utcnow)
 
 
+class Insight(SQLModel, table=True):
+    """One human-readable insight generated from behavior evidence."""
+
+    __tablename__ = "insights"
+    __table_args__ = (
+        Index("idx_insights_user_created", "user_id", "created_at"),
+    )
+
+    id: str = Field(primary_key=True)  # UUID
+    user_id: str = Field(foreign_key="users.id")
+    title: str
+    description: str
+    category: str  # "app_idea" | "automation" | "workflow_improvement"
+    evidence_ref: Any = Field(sa_column=Column(JSON))  # Evidence references
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
 __all__ = [
     "ActivityEvent",
     "BehaviorProfile",
     "BrowserEvent",
     "Feedback",
+    "Insight",
     "Recommendation",
     "ReportCache",
     "User",
