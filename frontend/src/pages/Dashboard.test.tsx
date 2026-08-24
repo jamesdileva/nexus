@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Dashboard from './Dashboard';
 import { fetchTodaySummary, type TodaySummary } from '../api/activity';
+import { fetchDailyReport, type DailyReport } from '../api/reports';
 
 vi.mock('../api/activity', async () => {
   const actual =
@@ -10,7 +11,23 @@ vi.mock('../api/activity', async () => {
   return { ...actual, fetchTodaySummary: vi.fn() };
 });
 
+vi.mock('../api/reports', async () => {
+  const actual =
+    await vi.importActual<typeof import('../api/reports')>('../api/reports');
+  return { ...actual, fetchDailyReport: vi.fn() };
+});
+
 const mockFetch = vi.mocked(fetchTodaySummary);
+const mockReportFetch = vi.mocked(fetchDailyReport);
+
+const emptyReport: DailyReport = {
+  date: '2024-01-15',
+  total_duration_ms: 0,
+  top_apps: [],
+  session_count: 0,
+  peak_hours: [],
+  app_switches: 0,
+};
 
 function renderWithProviders(ui: React.ReactElement) {
   const client = new QueryClient({
@@ -21,6 +38,8 @@ function renderWithProviders(ui: React.ReactElement) {
 
 beforeEach(() => {
   mockFetch.mockReset();
+  mockReportFetch.mockReset();
+  mockReportFetch.mockResolvedValue(emptyReport);
 });
 
 describe('Dashboard', () => {
@@ -49,10 +68,37 @@ describe('Dashboard', () => {
     expect(await screen.findByText('None recorded yet')).toBeInTheDocument();
   });
 
+  it('renders the daily report card when activity exists', async () => {
+    mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
+    mockReportFetch.mockResolvedValue({
+      ...emptyReport,
+      total_duration_ms: 3_600_000,
+      session_count: 2,
+      app_switches: 7,
+    });
+    renderWithProviders(<Dashboard />);
+
+    expect(await screen.findByText('Sessions')).toBeInTheDocument();
+    expect(screen.getByText('1h')).toBeInTheDocument();
+  });
+
+  it('shows an empty note when nothing was recorded today', async () => {
+    mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
+    mockReportFetch.mockResolvedValue(emptyReport);
+    renderWithProviders(<Dashboard />);
+
+    expect(
+      await screen.findByText('No activity recorded yet today.'),
+    ).toBeInTheDocument();
+  });
+
   it('shows a loading state while fetching', () => {
     mockFetch.mockReturnValue(new Promise<TodaySummary>(() => {}));
     renderWithProviders(<Dashboard />);
-    expect(screen.getByRole('status')).toHaveTextContent('Loading');
+    const statuses = screen.getAllByRole('status');
+    expect(
+      statuses.some((el) => /Loading/.test(el.textContent ?? '')),
+    ).toBe(true);
   });
 
   it('shows an error state when the backend is unreachable', async () => {
