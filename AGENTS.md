@@ -131,7 +131,7 @@ cd frontend
 npm install
 npm run dev  # Vite dev server on 127.0.0.1:5173
 
-# Tauri (bundled)
+# Tauri (bundled) — CAVEAT: browser mode only until the src-tauri crate is scaffolded and compiles; see docs/integration.md
 npm run tauri dev  # Run as desktop app
 
 # Tests
