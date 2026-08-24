@@ -61,6 +61,10 @@ _SCHEMA_MIGRATIONS: dict[str, dict[str, str]] = {
         "observation_days": "INTEGER NOT NULL DEFAULT 14",
         "ai_enabled": "BOOLEAN NOT NULL DEFAULT 1",
     },
+    "insights": {
+        "confidence": "REAL NOT NULL DEFAULT 0",
+        "predictive": "BOOLEAN NOT NULL DEFAULT 0",
+    },
 }
 
 

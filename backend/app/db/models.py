@@ -190,6 +190,8 @@ class Insight(SQLModel, table=True):
     description: str
     category: str  # "app_idea" | "automation" | "workflow_improvement"
     evidence_ref: Any = Field(sa_column=Column(JSON))  # Evidence references
+    confidence: float = Field(default=0.0)  # 0.0 - 1.0 (predictive insights)
+    predictive: bool = Field(default=False)
     created_at: datetime = Field(default_factory=_utcnow)
 
 

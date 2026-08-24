@@ -20,6 +20,8 @@ from app.services.analysis.ai_analyzer import (
     AIUnavailableError,
     NoBehaviorProfileError,
 )
+from app.services.analysis.knowledge_graph import KnowledgeGraphService
+from app.services.analysis.predictive_insights import PredictiveInsightsService
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
 
@@ -105,6 +107,8 @@ class InsightRead(BaseModel):
     description: str
     category: str
     evidence_ref: list[Any] = Field(default_factory=list)
+    confidence: float = 0.0
+    predictive: bool = False
     created_at: datetime
 
 
@@ -122,11 +126,62 @@ class GenerateInsightsResponse(BaseModel):
     insights: list[InsightRead]
 
 
+class GraphNode(BaseModel):
+    """One knowledge-graph node (app, workflow, or friction)."""
+
+    id: str
+    type: str
+    label: str
+    weight: float = 0.0
+
+
+class GraphEdge(BaseModel):
+    """A directed relationship between two graph nodes."""
+
+    source: str
+    target: str
+    relation: str
+
+
+class KnowledgeGraphResponse(BaseModel):
+    """Preview graph payload served directly (not persisted)."""
+
+    generated_at: datetime
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]
+
+
 @router.get("/insights", response_model=InsightListResponse)
 def list_insights(session: SessionDep, user_id: UserIdDep) -> InsightListResponse:
     """Generated insights for the current user, newest first."""
     insights = InsightRepository(session).get_multi(user_id)
     return InsightListResponse(insights=insights, total=len(insights))
+
+
+@router.get("/insights/predictive", response_model=InsightListResponse)
+def list_predictive_insights(
+    session: SessionDep, user_id: UserIdDep
+) -> InsightListResponse:
+    """Time-triggered predictions only."""
+    insights = InsightRepository(session).get_multi(user_id, predictive=True)
+    return InsightListResponse(insights=insights, total=len(insights))
+
+
+@router.post("/generate-predictions", response_model=GenerateInsightsResponse)
+def generate_predictions(
+    session: SessionDep, user_id: UserIdDep
+) -> GenerateInsightsResponse:
+    """Dev/admin trigger: one rule-based prediction pass (no LLM needed)."""
+    generated = PredictiveInsightsService(session).generate_predictions(user_id)
+    return GenerateInsightsResponse(generated=len(generated), insights=generated)
+
+
+@router.get("/knowledge-graph", response_model=KnowledgeGraphResponse)
+def knowledge_graph(
+    session: SessionDep, user_id: UserIdDep
+) -> KnowledgeGraphResponse:
+    """Simplified graph of apps, workflows, and friction for the user."""
+    return KnowledgeGraphService(session).build_graph(user_id)
 
 
 @router.post("/generate", response_model=GenerateInsightsResponse)

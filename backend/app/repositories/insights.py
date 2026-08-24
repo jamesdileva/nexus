@@ -25,6 +25,8 @@ class InsightCreate(BaseModel):
     description: str
     category: str
     evidence_ref: list = []
+    confidence: float = 0.0
+    predictive: bool = False
     created_at: Optional[datetime] = None
 
 
@@ -41,12 +43,21 @@ class InsightRepository(BaseRepository):
         self.session.refresh(model)
         return model
 
-    def get_multi(self, user_id: str, limit: int = 50) -> list[Insight]:
-        """Insights for a user, newest first."""
-        statement = (
-            select(Insight)
-            .where(Insight.user_id == user_id)
-            .order_by(Insight.created_at.desc())
-            .limit(limit)
+    def get_multi(
+        self, user_id: str, limit: int = 50, predictive: Optional[bool] = None
+    ) -> list[Insight]:
+        """Insights for a user, newest first; optionally filter by kind."""
+        statement = select(Insight).where(Insight.user_id == user_id)
+        if predictive is not None:
+            statement = statement.where(Insight.predictive == predictive)
+        rows = self.session.exec(
+            statement.order_by(Insight.created_at.desc()).limit(limit)
         )
-        return list(self.session.exec(statement).all())
+        return list(rows.all())
+
+    def existing_titles(self, user_id: str) -> set[str]:
+        """Titles already stored for the user (dedup for generation passes)."""
+        rows = self.session.exec(
+            select(Insight.title).where(Insight.user_id == user_id)
+        ).all()
+        return set(rows)
