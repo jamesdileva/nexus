@@ -29,19 +29,9 @@ from app.repositories.activity import ActivityRepository
 logger = logging.getLogger(__name__)
 
 CHROME_EPOCH_OFFSET_SECONDS = 11644473600  # 1601-01-01 -> 1970-01-01
-UNIX_EPOCH = datetime(1970, 1, 1)
 CHROMIUM_HISTORY_FILE = "History"
 CHROMIUM_BOOKMARKS_FILE = "Bookmarks"
 FIREFOX_HISTORY_FILE = "places.sqlite"
-
-
-def naive_utc_epoch_seconds(moment: datetime) -> float:
-    """Seconds since 1970-01-01 treating a naive datetime as UTC.
-
-    Unlike ``datetime.timestamp()`` this never applies the local timezone,
-    so profile cutoffs stay correct regardless of machine locale.
-    """
-    return (moment - UNIX_EPOCH).total_seconds()
 
 _SEARCH_PARAMS = {
     "google": "q",
