@@ -215,6 +215,7 @@ All endpoints under `http://127.0.0.1:8000/api/v1/`. Listens on localhost only.
 
 **PUT `/settings`** — Update settings
 - Body: `{"permissions": {...}, "observation_days": 14, "ai_enabled": true}`
+- `observation_days` must be within the configurable range **7–30** (AGENTS.md rule 4); values outside return `422`.
 
 ---
 

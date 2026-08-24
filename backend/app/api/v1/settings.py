@@ -20,7 +20,8 @@ from app.db.models import User
 router = APIRouter(prefix="/settings", tags=["settings"])
 
 PERMISSION_KEYS = ("applications", "browser", "files")
-MAX_OBSERVATION_DAYS = 365
+MIN_OBSERVATION_DAYS = 7
+MAX_OBSERVATION_DAYS = 30
 
 
 def _utcnow() -> datetime:
@@ -40,7 +41,9 @@ class SettingsUpdate(BaseModel):
 
     permissions: Optional[dict[str, bool]] = None
     observation_days: Optional[int] = Field(
-        default=None, ge=1, le=MAX_OBSERVATION_DAYS
+        default=None,
+        ge=MIN_OBSERVATION_DAYS,
+        le=MAX_OBSERVATION_DAYS,
     )
     ai_enabled: Optional[bool] = None
 

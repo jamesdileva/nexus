@@ -81,13 +81,19 @@ class TestSettingsEndpoints:
         assert response.status_code == 422
         assert "camera" in response.json()["detail"]
 
-    @pytest.mark.parametrize("days", [0, -7, 366])
+    @pytest.mark.parametrize("days", [0, -7, 6, 31, 365])
     def test_put_rejects_observation_days_out_of_range(self, client, days) -> None:
         response = client.put(
             "/api/v1/settings",
             json={"observation_days": days},
         )
         assert response.status_code == 422
+
+    @pytest.mark.parametrize("days", [7, 30])
+    def test_put_accepts_observation_days_bounds(self, client, days) -> None:
+        response = client.put("/api/v1/settings", json={"observation_days": days})
+        assert response.status_code == 200
+        assert response.json()["observation_days"] == days
 
 
 class TestObservationWindow:
