@@ -11,6 +11,8 @@ from app.main import app
 from app.repositories.behavior import BehaviorRepository
 from app.repositories.recommendations import RecommendationCreate, RecommendationRepository
 from app.db.models import BehaviorProfile, WorkflowPattern
+from app.services.analysis.behavior_engine import BehaviorEngineService
+from app.services.analysis.friction_detector import RECOMMENDATION_HINTS
 
 
 def _utcnow() -> datetime:
@@ -150,6 +152,34 @@ class TestProfileEndpoints:
             )
         body = onboarded_client.get("/api/v1/profile/workflows").json()
         assert body["workflows"][0]["name"] == "Morning triage"
+
+    def test_friction_hints_survive_persistence_round_trip(
+        self, onboarded_client, engine
+    ) -> None:
+        stamp = _utcnow().replace(hour=9, minute=0, second=0, microsecond=0)
+        for index in range(12):
+            response = _post_events(
+                onboarded_client,
+                application=f"app{index:02d}.exe",
+                timestamp=(stamp + timedelta(minutes=index)).isoformat(),
+            )
+            assert response.status_code == 200
+
+        with Session(engine) as session:
+            from app.api.v1.onboarding import ensure_default_user
+
+            user = ensure_default_user(session)
+            user.observation_start = stamp - timedelta(days=1)
+            session.add(user)
+            session.commit()
+            BehaviorEngineService(session).build_profile(user.id)
+
+        points = onboarded_client.get("/api/v1/profile/friction").json()[
+            "friction_points"
+        ]
+        assert any(point["type"] == "excessive_switching" for point in points)
+        for point in points:
+            assert point["recommendation_hint"] == RECOMMENDATION_HINTS[point["type"]]
 
 
 class TestRecommendationEndpoints:
