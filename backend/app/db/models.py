@@ -138,6 +138,22 @@ class Recommendation(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=_utcnow)
 
 
+class ReportCache(SQLModel, table=True):
+    """Cached generated report payload (daily/weekly usage summaries)."""
+
+    __tablename__ = "report_cache"
+    __table_args__ = (
+        Index("idx_report_cache_lookup", "user_id", "kind", "period_key", unique=True),
+    )
+
+    id: str = Field(primary_key=True)  # UUID
+    user_id: str = Field(foreign_key="users.id")
+    kind: str  # "daily" | "weekly"
+    period_key: str  # ISO date of the day (daily) or window start (weekly)
+    payload: Any = Field(sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=_utcnow)
+
+
 class Feedback(SQLModel, table=True):
     """User rating on a recommendation; feeds profile improvement."""
 
@@ -160,6 +176,7 @@ __all__ = [
     "BrowserEvent",
     "Feedback",
     "Recommendation",
+    "ReportCache",
     "User",
     "WorkflowPattern",
 ]
