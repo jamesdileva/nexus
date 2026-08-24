@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from sqlmodel import Session
 
-from app.db.models import ActivityEvent, BehaviorProfile, User
+from app.db.models import ActivityEvent, BehaviorProfile, User, WorkflowPattern
 from app.repositories.activity import ActivityRepository
 from app.repositories.behavior import BehaviorRepository
 from app.services.analysis.friction_detector import FrictionDetector
@@ -67,7 +67,7 @@ class BehaviorEngineService:
         moment = now or _utcnow()
         events = self._events_for_user(user_id, moment)
         interests = self._detect_interests(events)
-        workflows = self._detect_workflows(events)
+        workflows = self._detect_workflows(user_id, events)
         pain_points = self._detect_friction(events, now=moment)
         friction_score = self._calculate_friction_score(pain_points)
         profile = BehaviorProfile(
@@ -103,9 +103,12 @@ class BehaviorEngineService:
         ranked = sorted(totals.items(), key=lambda item: (-item[1], item[0]))
         return [category for category, _total in ranked]
 
-    def _detect_workflows(self, events: list[ActivityEvent]) -> list:
-        """Repeated application sequences (detector fills in Phase 3)."""
-        return self.pattern_detector.detect_workflows(events)
+    def _detect_workflows(
+        self, user_id: str, events: list[ActivityEvent]
+    ) -> list[WorkflowPattern]:
+        """Detect repeated app sequences and persist each pattern."""
+        detected = self.pattern_detector.detect_workflows(events, user_id=user_id)
+        return [self.behavior_repository.save_workflow(pattern) for pattern in detected]
 
     def _detect_friction(
         self, events: list[ActivityEvent], now: Optional[datetime] = None

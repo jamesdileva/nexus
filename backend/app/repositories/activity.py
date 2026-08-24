@@ -137,6 +137,22 @@ class ActivityRepository(BaseRepository):
         """Events within [start, end], chronological (report generation)."""
         return self.get_events_for_analysis(user_id, start, end)
 
+    def get_app_sequence(
+        self, user_id: str, start: datetime, end: datetime
+    ) -> list[ActivityEvent]:
+        """app_focus events within [start, end], chronological (pattern mining)."""
+        statement = (
+            select(ActivityEvent)
+            .where(
+                ActivityEvent.user_id == user_id,
+                ActivityEvent.event_type == "app_focus",
+                ActivityEvent.timestamp >= start,
+                ActivityEvent.timestamp <= end,
+            )
+            .order_by(ActivityEvent.timestamp, ActivityEvent.sequence_id)
+        )
+        return list(self.session.exec(statement).all())
+
     def get_count(self, user_id: str) -> int:
         """Total number of events recorded for the user."""
         statement = select(func.count()).select_from(ActivityEvent).where(

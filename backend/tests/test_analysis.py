@@ -260,9 +260,9 @@ class TestBuildProfile:
         assert profile.friction_score == 0.0
 
 
-class TestPatternDetectorStub:
-    def test_detect_workflows_returns_empty_until_phase_3(self):
-        assert PatternDetector().detect_workflows([_evt()]) == []
+class TestPatternDetectorBasics:
+    def test_detect_workflows_handles_empty_input(self):
+        assert PatternDetector().detect_workflows([]) == []
 
     def test_detect_cycles_returns_empty_stub(self):
         assert PatternDetector().detect_cycles([_evt()]) == []
