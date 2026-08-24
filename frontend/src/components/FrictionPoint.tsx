@@ -35,6 +35,9 @@ export default function FrictionPoint({ point }: { point: FrictionSignal }) {
         observed {point.count}x (threshold {point.threshold})
       </div>
       <p>{point.context}</p>
+      {point.recommendation_hint && (
+        <p data-testid="friction-hint">{point.recommendation_hint}</p>
+      )}
     </li>
   );
 }

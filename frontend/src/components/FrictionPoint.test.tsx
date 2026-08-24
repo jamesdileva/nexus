@@ -32,4 +32,24 @@ describe('FrictionPoint', () => {
     );
     expect(screen.getByText('medium')).toHaveAttribute('data-severity', 'medium');
   });
+
+  it('renders the recommendation hint when present', () => {
+    render(
+      <FrictionPoint
+        point={{
+          ...signal,
+          recommendation_hint:
+            'Batch similar tasks into dedicated blocks (opportunity template: Context Switch Minimizer)',
+        }}
+      />,
+    );
+    expect(screen.getByTestId('friction-hint')).toHaveTextContent(
+      /Context Switch Minimizer/,
+    );
+  });
+
+  it('omits the hint when absent', () => {
+    render(<FrictionPoint point={signal} />);
+    expect(screen.queryByTestId('friction-hint')).not.toBeInTheDocument();
+  });
 });

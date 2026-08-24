@@ -1,12 +1,17 @@
 import { formatDurationMs } from '../api/activity';
 import { useTodaySummary } from '../hooks/useActivity';
 import { useDailyReport } from '../hooks/useReports';
+import { useBehaviorProfile, useFrictionPoints } from '../hooks/useBehavior';
 import DailyReportCard from '../components/DailyReportCard';
+import FrictionDashboard from '../components/FrictionDashboard';
+import FrictionHeatmap from '../components/FrictionHeatmap';
 import ObservationProgress from '../components/ObservationProgress';
 
 export default function Dashboard() {
   const { data, isLoading, isError } = useTodaySummary();
   const report = useDailyReport();
+  const profile = useBehaviorProfile();
+  const friction = useFrictionPoints();
   const topApp = data?.top_apps[0];
 
   return (
@@ -44,6 +49,23 @@ export default function Dashboard() {
       )}
       {report.data && report.data.total_duration_ms === 0 && (
         <p>No activity recorded yet today.</p>
+      )}
+
+      <h2>Friction</h2>
+      {(profile.isLoading || friction.isLoading) && (
+        <p role="status">Loading friction data…</p>
+      )}
+      {(profile.isError || friction.isError) && (
+        <p role="alert">Could not load friction data.</p>
+      )}
+      {profile.data && friction.data && !profile.isError && !friction.isError && (
+        <>
+          <FrictionDashboard
+            score={profile.data.friction_score}
+            points={friction.data.friction_points}
+          />
+          <FrictionHeatmap points={friction.data.friction_points} />
+        </>
       )}
 
       <h2>Recommendation preview</h2>

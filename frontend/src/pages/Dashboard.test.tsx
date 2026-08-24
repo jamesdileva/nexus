@@ -6,6 +6,10 @@ import { fetchTodaySummary, type TodaySummary } from '../api/activity';
 import { fetchDailyReport, type DailyReport } from '../api/reports';
 import { fetchOnboardingStatus } from '../api/onboarding';
 import { fetchSettings } from '../api/settings';
+import {
+  fetchBehaviorProfile,
+  fetchFrictionPoints,
+} from '../api/behavior';
 
 vi.mock('../api/activity', async () => {
   const actual =
@@ -33,10 +37,22 @@ vi.mock('../api/settings', async () => {
   return { ...actual, fetchSettings: vi.fn() };
 });
 
+vi.mock('../api/behavior', async () => {
+  const actual =
+    await vi.importActual<typeof import('../api/behavior')>('../api/behavior');
+  return {
+    ...actual,
+    fetchBehaviorProfile: vi.fn(),
+    fetchFrictionPoints: vi.fn(),
+  };
+});
+
 const mockFetch = vi.mocked(fetchTodaySummary);
 const mockReportFetch = vi.mocked(fetchDailyReport);
 const mockOnboarding = vi.mocked(fetchOnboardingStatus);
 const mockSettings = vi.mocked(fetchSettings);
+const mockProfile = vi.mocked(fetchBehaviorProfile);
+const mockFriction = vi.mocked(fetchFrictionPoints);
 
 const emptyReport: DailyReport = {
   date: '2024-01-15',
@@ -67,6 +83,14 @@ beforeEach(() => {
     observation_days: 14,
     ai_enabled: true,
   });
+  mockProfile.mockResolvedValue({
+    interests: [],
+    workflows: [],
+    pain_points: [],
+    friction_score: 0.25,
+    generated_at: null,
+  });
+  mockFriction.mockResolvedValue({ friction_points: [] });
 });
 
 describe('Dashboard', () => {
@@ -141,5 +165,65 @@ describe('Dashboard', () => {
     expect(await screen.findByText('Observation period')).toBeInTheDocument();
     expect(screen.getByTestId('days-remaining').textContent).toBe('7');
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
+  });
+
+  it('renders the friction panel with a color-coded score', async () => {
+    mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
+    mockProfile.mockResolvedValue({
+      interests: [],
+      workflows: [],
+      pain_points: [],
+      friction_score: 0.7,
+      generated_at: null,
+    });
+    renderWithProviders(<Dashboard />);
+
+    const score = await screen.findByTestId('friction-score-value');
+    expect(score).toHaveTextContent('70%');
+    expect(score).toHaveAttribute('data-score-severity', 'high');
+  });
+
+  it('lists top friction points and the switching heatmap', async () => {
+    mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
+    mockFriction.mockResolvedValue({
+      friction_points: [
+        {
+          type: 'excessive_switching',
+          severity: 'high',
+          count: 24,
+          context: '24 app switches during 2026-08-20 14:00',
+          threshold: 10,
+          recommendation_hint:
+            'Batch similar tasks into dedicated blocks (opportunity template: Context Switch Minimizer)',
+        },
+      ],
+    });
+    renderWithProviders(<Dashboard />);
+
+    expect(
+      await screen.findByRole('list', { name: 'Top friction points' }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('friction-excessive_switching')).toBeInTheDocument();
+    expect(screen.getByTestId('friction-heatmap')).toBeInTheDocument();
+    expect(screen.getByTitle('2026-08-20 14:00 — 24 switches')).toBeInTheDocument();
+  });
+
+  it('shows an empty friction state before any signals exist', async () => {
+    mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
+    renderWithProviders(<Dashboard />);
+
+    expect(await screen.findByText('No friction detected.')).toBeInTheDocument();
+    expect(screen.getByText(/switching intensity/i)).toBeInTheDocument();
+  });
+
+  it('surfaces a friction load failure separately', async () => {
+    mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
+    mockFriction.mockRejectedValue(new Error('boom'));
+    renderWithProviders(<Dashboard />);
+
+    expect(
+      await screen.findByText('Could not load friction data.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('friction-dashboard')).not.toBeInTheDocument();
   });
 });

@@ -8,6 +8,7 @@ export interface FrictionSignal {
   count: number;
   context: string;
   threshold: number;
+  recommendation_hint?: string;
 }
 
 export interface Workflow {
