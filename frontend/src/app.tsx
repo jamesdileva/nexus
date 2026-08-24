@@ -34,6 +34,8 @@ function App() {
                   {' | '}
                   <Link to="/recommendations">Recommendations</Link>
                   {' | '}
+                  <Link to="/feedback">Feedback</Link>
+                  {' | '}
                   <Link to="/workflows">Workflows</Link>
                   {' | '}
                   <Link to="/onboarding">Onboarding</Link>

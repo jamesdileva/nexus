@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router-dom';
 import ActivityOverview from '../pages/ActivityOverview';
 import BrowserIntelligence from '../pages/BrowserIntelligence';
 import Dashboard from '../pages/Dashboard';
+import FeedbackHistory from '../components/FeedbackHistory';
 import Insights from '../pages/Insights';
 import Onboarding from '../pages/Onboarding';
 import Recommendations from '../pages/Recommendations';
@@ -13,6 +14,7 @@ export default function AppRoutes() {
       <Route path="/" element={<Dashboard />} />
       <Route path="/activity" element={<ActivityOverview />} />
       <Route path="/browser" element={<BrowserIntelligence />} />
+      <Route path="/feedback" element={<FeedbackHistory />} />
       <Route path="/insights" element={<Insights />} />
       <Route path="/onboarding" element={<Onboarding />} />
       <Route path="/recommendations" element={<Recommendations />} />

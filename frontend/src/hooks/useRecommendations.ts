@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  fetchFeedbackHistory,
   fetchRecommendation,
   fetchRecommendations,
   submitFeedback,
   updateRecommendationStatus,
+  type FeedbackHistoryData,
   type FeedbackRating,
   type FeedbackResultData,
   type RecommendationData,
@@ -70,6 +72,15 @@ export function useSubmitFeedback() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['recommendations'] });
+      void queryClient.invalidateQueries({ queryKey: ['feedback'] });
     },
+  });
+}
+
+export function useFeedbackHistory() {
+  return useQuery<FeedbackHistoryData, Error>({
+    queryKey: ['feedback', 'history'],
+    queryFn: fetchFeedbackHistory,
+    refetchInterval: REFRESH_INTERVAL_MS,
   });
 }

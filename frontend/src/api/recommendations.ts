@@ -46,6 +46,20 @@ export interface FeedbackResultData {
   rating: FeedbackRating;
 }
 
+export interface FeedbackEntryData {
+  id: string;
+  recommendation_id: string;
+  recommendation_title: string;
+  category: string;
+  rating: FeedbackRating;
+  comment: string | null;
+  created_at: string;
+}
+
+export interface FeedbackHistoryData {
+  entries: FeedbackEntryData[];
+}
+
 export const api = axios.create({
   baseURL: '/api/v1',
   timeout: 5000,
@@ -101,5 +115,10 @@ export async function submitFeedback(
     rating,
     comment: comment ? comment : undefined,
   });
+  return data;
+}
+
+export async function fetchFeedbackHistory(): Promise<FeedbackHistoryData> {
+  const { data } = await api.get<FeedbackHistoryData>('/feedback/history');
   return data;
 }
