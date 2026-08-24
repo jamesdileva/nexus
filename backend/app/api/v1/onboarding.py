@@ -49,11 +49,16 @@ def current_user_id(session: Annotated[Session, Depends(get_session)]) -> str:
 
 
 def observation_days_remaining(user: Optional[User]) -> int:
-    """Days left in the observation window (default period until it starts)."""
+    """Days left in the observation window (configured period until it starts)."""
+    total = (
+        user.observation_days
+        if user is not None and user.observation_days
+        else DEFAULT_OBSERVATION_DAYS
+    )
     if user is None or user.observation_start is None:
-        return DEFAULT_OBSERVATION_DAYS
+        return total
     elapsed_days = (_utcnow() - user.observation_start).days
-    return max(0, DEFAULT_OBSERVATION_DAYS - elapsed_days)
+    return max(0, total - elapsed_days)
 
 
 class OnboardingStatusResponse(BaseModel):

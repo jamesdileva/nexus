@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Dashboard from './Dashboard';
 import { fetchTodaySummary, type TodaySummary } from '../api/activity';
 import { fetchDailyReport, type DailyReport } from '../api/reports';
+import { fetchOnboardingStatus } from '../api/onboarding';
+import { fetchSettings } from '../api/settings';
 
 vi.mock('../api/activity', async () => {
   const actual =
@@ -17,8 +19,24 @@ vi.mock('../api/reports', async () => {
   return { ...actual, fetchDailyReport: vi.fn() };
 });
 
+vi.mock('../api/onboarding', async () => {
+  const actual =
+    await vi.importActual<typeof import('../api/onboarding')>(
+      '../api/onboarding',
+    );
+  return { ...actual, fetchOnboardingStatus: vi.fn() };
+});
+
+vi.mock('../api/settings', async () => {
+  const actual =
+    await vi.importActual<typeof import('../api/settings')>('../api/settings');
+  return { ...actual, fetchSettings: vi.fn() };
+});
+
 const mockFetch = vi.mocked(fetchTodaySummary);
 const mockReportFetch = vi.mocked(fetchDailyReport);
+const mockOnboarding = vi.mocked(fetchOnboardingStatus);
+const mockSettings = vi.mocked(fetchSettings);
 
 const emptyReport: DailyReport = {
   date: '2024-01-15',
@@ -40,6 +58,15 @@ beforeEach(() => {
   mockFetch.mockReset();
   mockReportFetch.mockReset();
   mockReportFetch.mockResolvedValue(emptyReport);
+  mockOnboarding.mockResolvedValue({
+    onboarding_complete: true,
+    observation_days_remaining: 7,
+  });
+  mockSettings.mockResolvedValue({
+    permissions: {},
+    observation_days: 14,
+    ai_enabled: true,
+  });
 });
 
 describe('Dashboard', () => {
@@ -105,5 +132,14 @@ describe('Dashboard', () => {
     mockFetch.mockRejectedValue(new Error('network down'));
     renderWithProviders(<Dashboard />);
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+  });
+
+  it('shows the observation period progress', async () => {
+    mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
+    renderWithProviders(<Dashboard />);
+
+    expect(await screen.findByText('Observation period')).toBeInTheDocument();
+    expect(screen.getByTestId('days-remaining').textContent).toBe('7');
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
   });
 });

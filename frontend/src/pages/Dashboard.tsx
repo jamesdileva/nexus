@@ -2,6 +2,7 @@ import { formatDurationMs } from '../api/activity';
 import { useTodaySummary } from '../hooks/useActivity';
 import { useDailyReport } from '../hooks/useReports';
 import DailyReportCard from '../components/DailyReportCard';
+import ObservationProgress from '../components/ObservationProgress';
 
 export default function Dashboard() {
   const { data, isLoading, isError } = useTodaySummary();
@@ -12,6 +13,8 @@ export default function Dashboard() {
     <section aria-labelledby="dashboard-heading">
       <h1 id="dashboard-heading">Dashboard</h1>
       <p>Observation mode - all data stays local.</p>
+
+      <ObservationProgress />
 
       {isLoading && <p role="status">Loading activity data…</p>}
       {isError && (

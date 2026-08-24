@@ -25,6 +25,8 @@ function App() {
               <Link to="/activity">Activity</Link>
               {' | '}
               <Link to="/insights">Insights</Link>
+              {' | '}
+              <Link to="/onboarding">Onboarding</Link>
             </nav>
             <AppRoutes />
           </BrowserRouter>

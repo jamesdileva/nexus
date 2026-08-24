@@ -45,11 +45,39 @@ def reset_engine() -> None:
 
 
 def init_db(engine: Optional[Engine] = None) -> None:
-    """Create all tables if they do not already exist."""
+    """Create all tables and add columns missing from older database files."""
     from app.db import models  # noqa: F401  (registers tables on metadata)
 
     target = engine or get_engine()
     SQLModel.metadata.create_all(target)
+    _ensure_columns(target)
+
+
+# Columns introduced after the initial schema; applied to existing SQLite
+# files via ALTER TABLE (create_all never alters existing tables).
+_SCHEMA_MIGRATIONS: dict[str, dict[str, str]] = {
+    "users": {
+        "permissions": "JSON",
+        "observation_days": "INTEGER NOT NULL DEFAULT 14",
+        "ai_enabled": "BOOLEAN NOT NULL DEFAULT 1",
+    },
+}
+
+
+def _ensure_columns(engine: Engine) -> None:
+    """Add columns introduced after a database file was created."""
+    with engine.connect() as conn:
+        for table, columns in _SCHEMA_MIGRATIONS.items():
+            rows = conn.exec_driver_sql(f"PRAGMA table_info({table})")
+            existing = {str(row[1]) for row in rows}
+            if not existing:
+                continue  # Table does not exist yet; create_all made it fresh.
+            for column, ddl in columns.items():
+                if column not in existing:
+                    conn.exec_driver_sql(
+                        f"ALTER TABLE {table} ADD COLUMN {column} {ddl}"
+                    )
+        conn.commit()
 
 
 def get_session() -> Iterator[Session]:

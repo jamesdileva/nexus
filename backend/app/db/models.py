@@ -28,6 +28,12 @@ class User(SQLModel, table=True):
     name: str
     onboarding_complete: bool = False
     observation_start: Optional[datetime] = None
+    permissions: Any = Field(
+        default_factory=dict,
+        sa_column=Column("permissions", JSON, nullable=True),
+    )
+    observation_days: int = Field(default=14)
+    ai_enabled: bool = Field(default=True)
     created_at: datetime = Field(default_factory=_utcnow)
     updated_at: datetime = Field(default_factory=_utcnow)
 
