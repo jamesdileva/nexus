@@ -195,20 +195,18 @@ class TestBehaviorRepository:
 
         assert [w.id for w in workflows] == ["w-high", "w-low"]
 
-    def test_delete_stale_workflows(self, session, user):
-        cutoff = _utcnow() - timedelta(days=30)
+    def test_get_workflows_breaks_confidence_ties_by_name(self, session, user):
         repo = BehaviorRepository(session)
         repo.save_workflow(
-            WorkflowPattern(id="stale", name="stale", sequence=[], user_id="u-1", last_seen=cutoff - timedelta(days=1))
+            WorkflowPattern(id="w-z", name="zeta", sequence=[], user_id="u-1", confidence=0.5)
         )
         repo.save_workflow(
-            WorkflowPattern(id="fresh", name="fresh", sequence=[], user_id="u-1", last_seen=cutoff + timedelta(days=1))
+            WorkflowPattern(id="w-a", name="alpha", sequence=[], user_id="u-1", confidence=0.5)
         )
 
-        repo.delete_stale_workflows("u-1", older_than=cutoff)
+        workflows = repo.get_workflows("u-1")
 
-        remaining = repo.get_workflows("u-1")
-        assert [w.id for w in remaining] == ["fresh"]
+        assert [w.id for w in workflows] == ["w-a", "w-z"]
 
     def test_upsert_workflow_inserts_new_pattern(self, session, user):
         repo = BehaviorRepository(session)

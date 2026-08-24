@@ -77,6 +77,13 @@ class TestCalculateConsistency:
             ("a", "b"): 0.0
         }
 
+    def test_counts_above_session_count_clamp_to_one(self):
+        # An n-gram can repeat inside a single session, pushing raw
+        # occurrences past the session count; consistency must stay <= 1.0.
+        assert PatternDetector().calculate_consistency({("a", "b"): 12}, 8) == {
+            ("a", "b"): 1.0
+        }
+
 
 class TestCalculateConfidence:
     def test_multiplies_frequency_consistency_recency(self):
@@ -109,6 +116,19 @@ class TestDetectWorkflows:
     def test_consistency_is_eight_over_eight_sessions(self):
         top = PatternDetector().detect_workflows(_manual_scenario_events())[0]
         assert top.consistency == 1.0
+
+    def test_intra_session_repeats_clamp_consistency_to_one(self):
+        # "a b a b" per session: ("a","b") occurs twice per session, so raw
+        # occurrences (12) exceed the session count (6).
+        events = []
+        for day in range(MIN_SUPPORT + 1):
+            base = ANCHOR - timedelta(days=day)
+            for minute, app in enumerate(("alpha.exe", "bravo.exe") * 2):
+                events.append(_evt(app, base + timedelta(minutes=minute * 5)))
+        workflows = PatternDetector().detect_workflows(events)
+        ab = next(w for w in workflows if w.sequence == ["alpha.exe", "bravo.exe"])
+        assert ab.frequency == 2 * (MIN_SUPPORT + 1)
+        assert ab.consistency == 1.0
 
     def test_confidence_stays_between_zero_and_one(self):
         workflows = PatternDetector().detect_workflows(_manual_scenario_events())

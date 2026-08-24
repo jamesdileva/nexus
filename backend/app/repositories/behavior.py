@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Optional
 
 from sqlmodel import select
@@ -77,22 +76,10 @@ class BehaviorRepository(BaseRepository):
         self.session.commit()
 
     def get_workflows(self, user_id: str) -> list[WorkflowPattern]:
-        """All workflows for the user, highest confidence first."""
+        """All workflows for the user, confidence desc, name as tiebreak."""
         statement = (
             select(WorkflowPattern)
             .where(WorkflowPattern.user_id == user_id)
-            .order_by(WorkflowPattern.confidence.desc())
+            .order_by(WorkflowPattern.confidence.desc(), WorkflowPattern.name)
         )
         return list(self.session.exec(statement).all())
-
-    def delete_stale_workflows(self, user_id: str, older_than: datetime) -> None:
-        """Remove workflows not seen since `older_than`."""
-        stale = self.session.exec(
-            select(WorkflowPattern).where(
-                WorkflowPattern.user_id == user_id,
-                WorkflowPattern.last_seen < older_than,
-            )
-        ).all()
-        for workflow in stale:
-            self.session.delete(workflow)
-        self.session.commit()

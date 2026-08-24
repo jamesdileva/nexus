@@ -104,11 +104,16 @@ class PatternDetector:
     def calculate_consistency(
         self, patterns: dict[tuple[str, ...], int], sessions: int
     ) -> dict[tuple[str, ...], float]:
-        """Pattern occurrences divided by the number of unique sessions."""
+        """Occurrences divided by unique sessions, clamped to [0.0, 1.0].
+
+        An n-gram may repeat within one session, so raw occurrences can
+        exceed the session count.
+        """
         if sessions <= 0:
             return {pattern: 0.0 for pattern in patterns}
         return {
-            pattern: round(count / sessions, 4) for pattern, count in patterns.items()
+            pattern: round(min(count / sessions, 1.0), 4)
+            for pattern, count in patterns.items()
         }
 
     def calculate_confidence(

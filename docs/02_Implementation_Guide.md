@@ -256,7 +256,8 @@ File: `backend/app/repositories/behavior.py`
 | `get_latest_profile` | `(user_id: str) -> BehaviorProfile` | Most recent active profile |
 | `save_workflow` | `(workflow: WorkflowPattern) -> WorkflowPattern` | Save detected workflow |
 | `get_workflows` | `(user_id: str) -> list[WorkflowPattern]` | All workflows for user |
-| `delete_stale_workflows` | `(user_id: str, older_than: datetime) -> None` | Cleanup old patterns |
+| `upsert_workflow` | `(workflow: WorkflowPattern) -> WorkflowPattern` | Insert or refresh stats by (user_id, name) |
+| `purge_workflows_not_in` | `(user_id: str, names: set[str]) -> None` | Delete workflows not re-detected |
 
 ### 3.4. RecommendationRepository
 

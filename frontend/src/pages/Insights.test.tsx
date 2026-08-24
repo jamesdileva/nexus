@@ -57,6 +57,22 @@ describe('Insights', () => {
     );
   });
 
+  it('shows an error state when only the workflows query fails', async () => {
+    mockProfile.mockResolvedValue({
+      interests: [],
+      workflows: [],
+      pain_points: [],
+      friction_score: 0,
+      generated_at: null,
+    });
+    mockFriction.mockResolvedValue({ friction_points: [] });
+    mockWorkflows.mockRejectedValue(new Error('connection refused'));
+    render(<Insights />, { wrapper: createWrapper() });
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toBeInTheDocument(),
+    );
+  });
+
   it('renders interests as tags and friction points with severity badges', async () => {
     mockProfile.mockResolvedValue({
       interests: ['Development', 'Finance'],

@@ -23,7 +23,7 @@ export default function Insights() {
       {(profile.isLoading || friction.isLoading || workflows.isLoading) && (
         <p role="status">Loading insights…</p>
       )}
-      {(profile.isError || friction.isError) && (
+      {(profile.isError || friction.isError || workflows.isError) && (
         <p role="alert">
           Could not load behavior insights. Is the backend running on
           127.0.0.1:8000?
