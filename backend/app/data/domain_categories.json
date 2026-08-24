@@ -1,0 +1,70 @@
+{
+  "domains": {
+    "github.com": "Development",
+    "gitlab.com": "Development",
+    "stackoverflow.com": "Development",
+    "developer.mozilla.org": "Development",
+    "pypi.org": "Development",
+    "npmjs.com": "Development",
+    "docs.python.org": "Development",
+    "readthedocs.io": "Development",
+    "bitbucket.org": "Development",
+    "docs.google.com": "Productivity",
+    "sheets.google.com": "Productivity",
+    "notion.so": "Productivity",
+    "trello.com": "Productivity",
+    "atlassian.net": "Productivity",
+    "wikipedia.org": "Research",
+    "scholar.google.com": "Research",
+    "arxiv.org": "Research",
+    "reddit.com": "Community",
+    "news.ycombinator.com": "Community",
+    "twitter.com": "Social",
+    "x.com": "Social",
+    "linkedin.com": "Social",
+    "facebook.com": "Social",
+    "instagram.com": "Social",
+    "youtube.com": "Media",
+    "netflix.com": "Media",
+    "spotify.com": "Media",
+    "twitch.tv": "Media",
+    "steampowered.com": "Gaming",
+    "epicgames.com": "Gaming",
+    "chase.com": "Finance",
+    "bankofamerica.com": "Finance",
+    "paypal.com": "Finance",
+    "coinbase.com": "Finance",
+    "yahoo.com": "News",
+    "bbc.com": "News",
+    "cnn.com": "News",
+    "nytimes.com": "News",
+    "amazon.com": "Shopping",
+    "ebay.com": "Shopping",
+    "walmart.com": "Shopping",
+    "gmail.com": "Communication",
+    "mail.google.com": "Communication",
+    "outlook.live.com": "Communication",
+    "slack.com": "Communication"
+  },
+  "keywords": {
+    "Development": [
+      "python", "javascript", "typescript", "rust", "golang", "java ",
+      "docker", "kubernetes", "sql", "react", "api", "regex", "git "
+    ],
+    "Research": [
+      "how to", "tutorial", "what is", "comparison", "explained", "guide"
+    ],
+    "Finance": [
+      "mortgage", "stock", "etf", "tax ", "budget", "interest rate"
+    ],
+    "Health": [
+      "symptoms", "workout", "nutrition", "calories", "sleep "
+    ],
+    "Travel": [
+      "flight", "hotel", "itinerary", "vacation", "airbnb"
+    ],
+    "Shopping": [
+      "buy", "price", "deal", "discount", "review 2026", "best laptop"
+    ]
+  }
+}

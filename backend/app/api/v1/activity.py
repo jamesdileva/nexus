@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from datetime import date as Date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.api.v1.onboarding import current_user_id
 from app.db.connection import get_session
@@ -21,11 +22,13 @@ from app.schemas.activity import (
     EventBatchRequest,
     EventBatchResponse,
 )
+from app.services.collector.browser_collector import BrowserCollector
 from app.services.processing import ProcessingService
 from app.services.reporting import DailyReportService
 from sqlmodel import Session
 
 router = APIRouter(prefix="/activity", tags=["activity"])
+browser_router = APIRouter(prefix="/browser", tags=["browser"])
 
 SessionDep = Annotated[Session, Depends(get_session)]
 UserIdDep = Annotated[str, Depends(current_user_id)]
@@ -180,3 +183,111 @@ def activity_weekly(
     start_date = start or (_utc_today() - timedelta(days=6))
     report = DailyReportService(session).generate_weekly_report(user_id, start_date)
     return WeeklyReportResponse(**report)
+
+
+class BrowserCollectRequest(BaseModel):
+    """Manual browser collection trigger (profile dirs optional)."""
+
+    days: int = Field(default=7, ge=1, le=90)
+    profile_dirs: Optional[list[Path]] = None
+
+
+class BrowserCollectResponse(BaseModel):
+    """Rows stored by one collection pass."""
+
+    history: int
+    bookmarks: int
+
+
+class TopDomainEntry(BaseModel):
+    """Visit stats for one domain."""
+
+    domain: str
+    visit_count: int
+    avg_duration_ms: int
+
+
+class TopDomainsResponse(BaseModel):
+    """Most-visited domains over a window."""
+
+    domains: list[TopDomainEntry]
+
+
+class BookmarkEntry(BaseModel):
+    """One stored bookmark (metadata only)."""
+
+    title: Optional[str] = None
+    domain: str
+
+
+class BookmarksResponse(BaseModel):
+    """Stored bookmarks for the user."""
+
+    bookmarks: list[BookmarkEntry]
+
+
+class SearchCategoryCount(BaseModel):
+    """Number of search queries falling in one interest category."""
+
+    category: str
+    count: int
+
+
+class SearchQueriesResponse(BaseModel):
+    """Search queries grouped by interest category."""
+
+    categories: list[SearchCategoryCount]
+
+
+@browser_router.post("/collect", response_model=BrowserCollectResponse)
+def collect_browser_data(
+    body: BrowserCollectRequest,
+    session: SessionDep,
+    user_id: UserIdDep,
+) -> BrowserCollectResponse:
+    """Trigger a manual browser metadata collection pass."""
+    collector = BrowserCollector(user_id, profile_dirs=body.profile_dirs)
+    counts = collector.collect(session, days=body.days)
+    return BrowserCollectResponse(**counts)
+
+
+@browser_router.get("/domains/top", response_model=TopDomainsResponse)
+def top_domains(
+    session: SessionDep,
+    user_id: UserIdDep,
+    days: Annotated[int, Query(ge=1, le=90)] = 7,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+) -> TopDomainsResponse:
+    """Most-visited domains over the last `days` days."""
+    rows = ActivityRepository(session).top_domains(user_id, days, limit)
+    return TopDomainsResponse(
+        domains=[TopDomainEntry(**row) for row in rows]
+    )
+
+
+@browser_router.get("/bookmarks", response_model=BookmarksResponse)
+def browser_bookmarks(
+    session: SessionDep,
+    user_id: UserIdDep,
+) -> BookmarksResponse:
+    """Stored bookmark titles and domains (no page content)."""
+    rows = ActivityRepository(session).get_bookmarks(user_id)
+    return BookmarksResponse(bookmarks=[BookmarkEntry(**row) for row in rows])
+
+
+@browser_router.get("/search-queries", response_model=SearchQueriesResponse)
+def search_queries(
+    session: SessionDep,
+    user_id: UserIdDep,
+    days: Annotated[int, Query(ge=1, le=90)] = 7,
+) -> SearchQueriesResponse:
+    """Search terms from the window grouped by interest category."""
+    repository = ActivityRepository(session)
+    collector = BrowserCollector(user_id)
+    counts = collector.categorize_queries(repository.get_search_queries(user_id, days))
+    return SearchQueriesResponse(
+        categories=[
+            SearchCategoryCount(category=category, count=count)
+            for category, count in counts.items()
+        ]
+    )

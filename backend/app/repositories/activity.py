@@ -9,7 +9,7 @@ from uuid import uuid4
 from pydantic import BaseModel
 from sqlmodel import func, select
 
-from app.db.models import ActivityEvent
+from app.db.models import ActivityEvent, BrowserEvent
 from app.repositories.base import BaseRepository
 
 
@@ -159,3 +159,132 @@ class ActivityRepository(BaseRepository):
             ActivityEvent.user_id == user_id
         )
         return int(self.session.exec(statement).one())
+
+    def create_browser_visit(
+        self,
+        user_id: str,
+        *,
+        application: str,
+        url: str,
+        title: Optional[str] = None,
+        domain: Optional[str] = None,
+        timestamp: Optional[datetime] = None,
+        search_query: Optional[str] = None,
+        is_bookmark: bool = False,
+    ) -> tuple[ActivityEvent, BrowserEvent]:
+        """Store one browser visit as an activity event + metadata row."""
+        event = self.create_event(
+            ActivityEventCreate(
+                user_id=user_id,
+                event_type="browser_visit",
+                application=application,
+                url=url,
+                domain=domain,
+                timestamp=timestamp,
+            )
+        )
+        browser_event = BrowserEvent(
+            id=str(uuid4()),
+            activity_event_id=event.id,
+            url=url,
+            domain=domain or "",
+            title=title,
+            is_bookmark=is_bookmark,
+            search_query=search_query,
+            timestamp=timestamp if timestamp is not None else _utcnow(),
+        )
+        self.session.add(browser_event)
+        self.session.commit()
+        self.session.refresh(browser_event)
+        return event, browser_event
+
+    def get_recent_visit_keys(
+        self, user_id: str, cutoff: datetime
+    ) -> set[tuple[str, str]]:
+        """(url, iso-timestamp) keys recorded since ``cutoff`` (dedup)."""
+        rows = self.session.exec(
+            select(BrowserEvent.url, BrowserEvent.timestamp).where(
+                ActivityEvent.user_id == user_id,
+                BrowserEvent.timestamp >= cutoff,
+                ActivityEvent.id == BrowserEvent.activity_event_id,
+            )
+        ).all()
+        return {(url, stamp.isoformat()) for url, stamp in rows}
+
+    def get_recorded_urls(self, user_id: str) -> set[str]:
+        """All URLs already recorded for the user (any source)."""
+        rows = self.session.exec(
+            select(BrowserEvent.url).where(
+                ActivityEvent.user_id == user_id,
+                ActivityEvent.id == BrowserEvent.activity_event_id,
+            )
+        ).all()
+        return set(rows)
+
+    def top_domains(self, user_id: str, days: int, limit: int) -> list[dict]:
+        """Most-visited domains over the window, busiest first."""
+        cutoff = _utcnow() - timedelta(days=days)
+        statement = (
+            select(
+                BrowserEvent.domain,
+                func.count(BrowserEvent.id),
+                func.coalesce(func.avg(BrowserEvent.visit_duration_ms), 0),
+            )
+            .join(
+                ActivityEvent,
+                ActivityEvent.id == BrowserEvent.activity_event_id,
+            )
+            .where(
+                ActivityEvent.user_id == user_id,
+                BrowserEvent.timestamp >= cutoff,
+            )
+            .group_by(BrowserEvent.domain)
+            .order_by(func.count(BrowserEvent.id).desc(), BrowserEvent.domain)
+            .limit(limit)
+        )
+        rows = self.session.exec(statement).all()
+        return [
+            {
+                "domain": domain,
+                "visit_count": count,
+                "avg_duration_ms": int(avg_duration),
+            }
+            for domain, count, avg_duration in rows
+        ]
+
+    def get_bookmarks(self, user_id: str) -> list[dict]:
+        """Distinct stored bookmark titles and domains, alphabetical."""
+        statement = (
+            select(BrowserEvent.title, BrowserEvent.domain)
+            .distinct()
+            .join(
+                ActivityEvent,
+                ActivityEvent.id == BrowserEvent.activity_event_id,
+            )
+            .where(
+                ActivityEvent.user_id == user_id,
+                BrowserEvent.is_bookmark == True,  # noqa: E712 (SQL boolean)
+            )
+            .order_by(BrowserEvent.title, BrowserEvent.domain)
+        )
+        return [
+            {"title": title, "domain": domain}
+            for title, domain in self.session.exec(statement).all()
+        ]
+
+    def get_search_queries(self, user_id: str, days: int) -> list[str]:
+        """Search terms observed within the last ``days`` days."""
+        cutoff = _utcnow() - timedelta(days=days)
+        rows = self.session.exec(
+            select(BrowserEvent.search_query)
+            .join(
+                ActivityEvent,
+                ActivityEvent.id == BrowserEvent.activity_event_id,
+            )
+            .where(
+                ActivityEvent.user_id == user_id,
+                BrowserEvent.search_query.is_not(None),
+                BrowserEvent.timestamp >= cutoff,
+            )
+        ).all()
+        return list(rows)
