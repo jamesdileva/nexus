@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.coverage
+coverage.xml
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+
+# Tauri / Rust
+src-tauri/target/
+
+# Local data & logs
+*.sqlite
+*.db
+logs/
+
+# OS / editor
+.DS_Store
+Thumbs.db

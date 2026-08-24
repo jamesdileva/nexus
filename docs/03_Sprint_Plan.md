@@ -1828,3 +1828,16 @@ Sprint 1 → 2 → 3 → 4 → 5
 ---
 
 *This is Document 3 of 3. For architecture, see `docs/01_Master_Architecture.md`. For implementation details, see `docs/02_Implementation_Guide.md`.*
+
+---
+
+## Changelog
+
+| Date | Sprint | Accomplished |
+|------|--------|--------------|
+| 2026-08-23 | S1 | Scaffold verified: FastAPI app (/, /health, CORS incl. Origin:null, exception handler), Vite/React/TS + Tauri 2 config, health tests green. |
+| 2026-08-23 | S2 | DB layer: `app/db/models.py` (7 tables, all spec indexes), `app/db/connection.py` (singleton engine, NEXUS_DB_PATH override, init_db), in-memory fixtures in `tests/conftest.py`; init_db wired into FastAPI lifespan; 7 tests pass, coverage 90%. |
+| 2026-08-23 | S3 | Core repositories: `app/repositories/{base,activity,behavior,recommendations,feedback}.py` with Create schemas (ActivityEventCreate, RecommendationCreate, FeedbackCreate); aggregation queries (today summary, daily/hourly history, app breakdown) verified; empty-result handling tested; `models.py __all__` already complete (no change needed); 24 tests pass, coverage 95% (repos 98-100%). ruff not installed in venv. |
+| 2026-08-23 | S4 | API CRUD layer: routers for onboarding (status/complete), activity (events/today/history/app-breakdown), profile (+workflows/friction), recommendations (list/get/status), feedback, export+delete-all; DI session + server-side user stamping; structured errors (404/422/500 handler). Fixed 2 defects found by tests (`schemas/behavior.py` `list<Any>` syntax error, missing `Depends` import) and split client input schema `ActivityEventInput` so user_id is never accepted from clients. Note: settings endpoints deferred to S12 per sprint file lists (settings.py is created in S12). 42 tests pass, coverage 97%; OpenAPI builds with all 15 scoped endpoints. |
+| 2026-08-23 | S5 | Backend tests verified: `tests/test_repositories.py` (CRUD/search/aggregations from S3), `tests/test_api.py` (200/404/422 paths for every v1 router incl. TestClient fixtures + in-memory engine override), `tests/test_models.py`; pytest config present in `pyproject.toml` (`[tool.pytest.ini_options]`). Result: 42 passed, 0 failed, coverage 97% total (>= 80% required; api/v1 88-100%, repositories 98-100%). Phase 0 complete. |
+| 2026-08-23 | S6 | Application monitor collector: `services/collector/application_monitor.py` (1s poll loop, app_focus events with previous-focus duration, 30-min session-gap cap), `window_analyzer.py` (window_change events on app/title pair change), `run_collection_loop()` background task wired into FastAPI lifespan in `main.py` (cancelled on shutdown). win32 helpers degrade to None off-Windows / on transient OS errors. psutil+pywin32 added to pyproject/requirements (sanctioned Master Arch §8); async test uses anyio pytest plugin (transitive via FastAPI) instead of adding pytest-asyncio. Tests: `tests/test_collectors.py` — helpers, switch/gap/cap logic, title dedup, cancellable loop. Result: 52 passed, coverage 96% total. OpenAPI still builds with 17 paths. |
