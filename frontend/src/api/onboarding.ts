@@ -18,3 +18,8 @@ export async function completeOnboarding(): Promise<CompleteResult> {
   const { data } = await api.post<CompleteResult>('/onboarding/complete');
   return data;
 }
+
+export async function restartOnboarding(): Promise<CompleteResult> {
+  const { data } = await api.post<CompleteResult>('/onboarding/restart');
+  return data;
+}

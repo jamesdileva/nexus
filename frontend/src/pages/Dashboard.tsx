@@ -1,4 +1,5 @@
 import { formatDurationMs, type AppBreakdownEntry, type AppUsage } from '../api/activity';
+import { Link } from 'react-router-dom';
 import { useTodaySummary } from '../hooks/useActivity';
 import { useDailyReport } from '../hooks/useReports';
 import {
@@ -127,6 +128,10 @@ export default function Dashboard() {
           totalNew={recommendations.data.total_new}
         />
       )}
+
+      <p>
+        <Link to="/settings">Settings</Link>
+      </p>
     </section>
   );
 }

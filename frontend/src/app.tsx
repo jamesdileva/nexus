@@ -39,6 +39,8 @@ function App() {
                   <Link to="/workflows">Workflows</Link>
                   {' | '}
                   <Link to="/onboarding">Onboarding</Link>
+                  {' | '}
+                  <Link to="/settings">Settings</Link>
                 </nav>
                 <AppRoutes />
               </BrowserRouter>

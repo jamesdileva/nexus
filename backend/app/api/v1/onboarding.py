@@ -74,6 +74,12 @@ class OnboardingCompleteResponse(BaseModel):
     onboarding_complete: bool
 
 
+class OnboardingRestartResponse(BaseModel):
+    """Result of restarting the observation period."""
+
+    onboarding_complete: bool
+
+
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 
 
@@ -103,3 +109,17 @@ def complete_onboarding(
     session.add(user)
     session.commit()
     return OnboardingCompleteResponse(onboarding_complete=True)
+
+
+@router.post("/restart", response_model=OnboardingRestartResponse)
+def restart_onboarding(
+    session: Annotated[Session, Depends(get_session)],
+) -> OnboardingRestartResponse:
+    """Reset onboarding state so setup runs again; collected data is kept."""
+    user = ensure_default_user(session)
+    user.onboarding_complete = False
+    user.observation_start = None
+    user.updated_at = _utcnow()
+    session.add(user)
+    session.commit()
+    return OnboardingRestartResponse(onboarding_complete=False)

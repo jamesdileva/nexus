@@ -6,6 +6,7 @@ import FeedbackHistory from '../components/FeedbackHistory';
 import Insights from '../pages/Insights';
 import Onboarding from '../pages/Onboarding';
 import Recommendations from '../pages/Recommendations';
+import Settings from '../pages/Settings';
 import Workflows from '../pages/Workflows';
 
 export default function AppRoutes() {
@@ -18,6 +19,7 @@ export default function AppRoutes() {
       <Route path="/insights" element={<Insights />} />
       <Route path="/onboarding" element={<Onboarding />} />
       <Route path="/recommendations" element={<Recommendations />} />
+      <Route path="/settings" element={<Settings />} />
       <Route path="/workflows" element={<Workflows />} />
     </Routes>
   );
