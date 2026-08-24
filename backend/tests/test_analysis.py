@@ -1,0 +1,315 @@
+"""Sprint 9 tests: BehaviorEngineService, PatternDetector, FrictionDetector."""
+
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlmodel import Session
+
+from app.api.v1.onboarding import find_default_user
+from app.db.connection import get_session
+from app.db.models import ActivityEvent, User
+from app.main import app
+from app.repositories.activity import ActivityEventCreate, ActivityRepository
+from app.repositories.behavior import BehaviorRepository
+from app.services.analysis import (
+    BehaviorEngineService,
+    FrictionDetector,
+    PatternDetector,
+    categorize_event,
+    load_categories,
+)
+
+ANCHOR = datetime(2026, 8, 21)  # fixed naive-UTC moment for deterministic tests
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _evt(application: str = "code.exe", timestamp: datetime | None = None, **overrides) -> ActivityEvent:
+    payload = {
+        "id": str(uuid4()),
+        "user_id": "u-1",
+        "event_type": "app_focus",
+        "application": application,
+        "duration_ms": 60000,
+        "timestamp": timestamp or ANCHOR,
+    }
+    payload.update(overrides)
+    return ActivityEvent(**payload)
+
+
+def _alternating(app_a: str, app_b: str, count: int, start: datetime, step_minutes: int):
+    return [
+        _evt(
+            application=app_a if index % 2 == 0 else app_b,
+            timestamp=start + timedelta(minutes=index * step_minutes),
+        )
+        for index in range(count)
+    ]
+
+
+class TestCategories:
+    def test_categories_file_loads_with_expected_sections(self):
+        categories = load_categories()
+        assert set(categories) == {"applications", "domains"}
+        assert categories["applications"]["code.exe"] == "Development"
+
+    def test_known_app_maps_to_category(self):
+        event = _evt(application="Code.exe")
+        assert categorize_event(event) == "Development"
+
+    def test_banking_domain_maps_to_finance(self):
+        event = _evt(application="chrome.exe", domain="chase.com")
+        assert categorize_event(event) == "Finance"
+
+    def test_domain_takes_precedence_over_application(self):
+        event = _evt(application="chrome.exe", domain="GitHub.COM")
+        assert categorize_event(event) == "Development"
+
+    def test_unknown_app_defaults_to_other(self):
+        event = _evt(application="mystery_tool.exe")
+        assert categorize_event(event) == "Other"
+
+
+class TestDetectInterests:
+    def test_categories_ranked_by_engagement_time(self, session):
+        events = [
+            _evt("code.exe", duration_ms=600000),
+            _evt("slack.exe", duration_ms=200000),
+            _evt("chrome.exe", domain="chase.com", duration_ms=100000),
+        ]
+        engine = BehaviorEngineService(session)
+        assert engine._detect_interests(events) == [
+            "Development",
+            "Communication",
+            "Finance",
+        ]
+
+    def test_uncategorized_events_yield_no_interests(self, session):
+        engine = BehaviorEngineService(session)
+        assert engine._detect_interests([_evt("mystery_tool.exe")]) == []
+
+
+class TestExcessiveSwitching:
+    def test_flags_hour_above_threshold(self):
+        events = _alternating("code.exe", "chrome.exe", 14, ANCHOR.replace(hour=9), 4)
+        signals = [s for s in FrictionDetector().detect(events) if s["type"] == "excessive_switching"]
+        assert len(signals) == 1
+        signal = signals[0]
+        assert signal["count"] == 13
+        assert signal["threshold"] == 10
+        assert signal["severity"] == "medium"
+        assert signal["context"]
+
+    def test_exactly_at_threshold_does_not_fire(self):
+        events = _alternating("code.exe", "chrome.exe", 11, ANCHOR.replace(hour=9), 4)
+        signals = FrictionDetector().detect(events)
+        assert not any(s["type"] == "excessive_switching" for s in signals)
+
+    def test_calm_usage_does_not_fire(self):
+        events = [_evt(timestamp=ANCHOR.replace(hour=9, minute=i)) for i in range(4)]
+        assert FrictionDetector().detect(events) == []
+
+
+class TestRepeatedActions:
+    def test_flags_pair_repeated_six_times(self):
+        events = _alternating("chrome.exe", "slack.exe", 12, ANCHOR.replace(hour=10), 5)
+        signals = [s for s in FrictionDetector().detect(events) if s["type"] == "repeated_actions"]
+        assert len(signals) == 1
+        assert signals[0]["count"] == 6
+        assert signals[0]["threshold"] == 5
+
+    def test_five_occurrences_does_not_fire(self):
+        events = _alternating("chrome.exe", "slack.exe", 10, ANCHOR.replace(hour=10), 5)
+        signals = FrictionDetector().detect(events)
+        assert not any(s["type"] == "repeated_actions" for s in signals)
+
+
+class TestManualProcess:
+    def test_flags_app_opened_three_mornings(self):
+        events = []
+        for day_offset in range(3):
+            morning = ANCHOR.replace(hour=8) - timedelta(days=day_offset)
+            events.append(_evt("outlook.exe", timestamp=morning))
+            events.append(_evt("code.exe", timestamp=morning + timedelta(minutes=30)))
+        signals = [s for s in FrictionDetector().detect(events) if s["type"] == "manual_process"]
+        assert len(signals) == 1
+        assert signals[0]["count"] == 3
+        assert signals[0]["threshold"] == 3
+        assert "code.exe" in signals[0]["context"]
+
+    def test_two_mornings_do_not_fire(self):
+        events = []
+        for day_offset in range(2):
+            morning = ANCHOR.replace(hour=8) - timedelta(days=day_offset)
+            events.append(_evt("outlook.exe", timestamp=morning))
+        assert FrictionDetector().detect(events) == []
+
+
+class TestAbandonedTabs:
+    def test_flags_stale_single_visit_url(self):
+        stale_visit = _evt(
+            "chrome.exe",
+            timestamp=ANCHOR - timedelta(hours=72),
+            event_type="browser_visit",
+            url="https://old.example.com/article",
+            domain="old.example.com",
+        )
+        signals = [s for s in FrictionDetector().detect([stale_visit], now=ANCHOR) if s["type"] == "abandoned_tabs"]
+        assert len(signals) == 1
+        assert signals[0]["count"] == 1
+        assert signals[0]["threshold"] == 48
+
+    def test_recent_and_revisited_urls_are_not_flagged(self):
+        recent = _evt(
+            "chrome.exe",
+            timestamp=ANCHOR - timedelta(hours=1),
+            event_type="browser_visit",
+            url="https://fresh.example.com",
+        )
+        revisited = [
+            _evt(
+                "chrome.exe",
+                timestamp=ANCHOR - timedelta(hours=72),
+                event_type="browser_visit",
+                url="https://revisited.example.com",
+            ),
+            _evt(
+                "chrome.exe",
+                timestamp=ANCHOR - timedelta(hours=1),
+                event_type="browser_visit",
+                url="https://revisited.example.com",
+            ),
+        ]
+        signals = FrictionDetector().detect([recent, *revisited], now=ANCHOR)
+        assert not any(s["type"] == "abandoned_tabs" for s in signals)
+
+
+class TestFrictionScore:
+    def test_empty_pain_points_score_zero(self, session):
+        assert BehaviorEngineService._calculate_friction_score([]) == 0.0
+
+    def test_weighted_sum_of_severities(self, session):
+        pain_points = [{"severity": "medium"}, {"severity": "medium"}, {"severity": "high"}]
+        assert BehaviorEngineService._calculate_friction_score(pain_points) == 0.65
+
+    def test_score_is_capped_at_one(self, session):
+        pain_points = [{"severity": "high"}] * 10
+        assert BehaviorEngineService._calculate_friction_score(pain_points) == 1.0
+
+
+@pytest.fixture(name="seeded_user")
+def fixture_seeded_user(session) -> User:
+    user = User(id="u-1", name="Tester", observation_start=ANCHOR - timedelta(days=7))
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    return user
+
+
+def _bulk_events(user_id: str, base: datetime | None = None) -> list[ActivityEventCreate]:
+    base = base or ANCHOR.replace(hour=9)
+    payloads = []
+    for index in range(6):  # calm development block
+        payloads.append(
+            {
+                "user_id": user_id,
+                "event_type": "app_focus",
+                "application": "code.exe",
+                "duration_ms": 300000,
+                "timestamp": base + timedelta(minutes=index),
+            }
+        )
+    payloads.append(
+        {
+            "user_id": user_id,
+            "event_type": "browser_visit",
+            "application": "chrome.exe",
+            "domain": "paypal.com",
+            "url": "https://paypal.com/",
+            "duration_ms": 120000,
+            "timestamp": base + timedelta(minutes=5),
+        }
+    )
+    return [ActivityEventCreate(**payload) for payload in payloads]
+
+
+class TestBuildProfile:
+    def test_profile_is_built_and_persisted(self, seeded_user, session):
+        ActivityRepository(session).bulk_create(_bulk_events("u-1"))
+        profile = BehaviorEngineService(session).build_profile(str(seeded_user.id))
+
+        saved = BehaviorRepository(session).get_latest_profile("u-1")
+        assert saved is not None and saved.id == profile.id
+        assert profile.interests[0] == "Development"
+        assert "Finance" in profile.interests
+        assert isinstance(profile.pain_points, list)
+        assert profile.workflows == []
+        assert 0.0 <= profile.friction_score <= 1.0
+        assert profile.profile_data == {"event_count": len(_bulk_events("u-1"))}
+
+    def test_profile_without_events_is_empty_but_saved(self, session):
+        profile = BehaviorEngineService(session).build_profile("u-empty")
+        saved = BehaviorRepository(session).get_latest_profile("u-empty")
+        assert saved is not None and saved.id == profile.id
+        assert profile.interests == []
+        assert profile.pain_points == []
+        assert profile.friction_score == 0.0
+
+
+class TestPatternDetectorStub:
+    def test_detect_workflows_returns_empty_until_phase_3(self):
+        assert PatternDetector().detect_workflows([_evt()]) == []
+
+    def test_detect_cycles_returns_empty_stub(self):
+        assert PatternDetector().detect_cycles([_evt()]) == []
+
+
+@pytest.fixture(name="client")
+def fixture_client(engine):
+    """TestClient wired to the in-memory engine via dependency override."""
+
+    def _override_session():
+        with Session(engine) as override_session:
+            yield override_session
+
+    app.dependency_overrides[get_session] = _override_session
+    client = TestClient(app)
+    yield client
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture(name="onboarded_client")
+def fixture_onboarded_client(client):
+    """Client whose default user has completed onboarding."""
+    response = client.post("/api/v1/onboarding/complete")
+    assert response.status_code == 200
+    return client
+
+
+class TestProfileEndpoint:
+    def test_get_profile_returns_generated_profile(self, onboarded_client, engine):
+        response = onboarded_client.post("/api/v1/activity/events/", json={"events": []})
+        assert response.status_code == 200
+
+        with Session(engine) as request_session:
+            user = find_default_user(request_session)
+            assert user is not None
+            user.observation_start = _utcnow() - timedelta(days=7)
+            request_session.add(user)
+            request_session.commit()
+            ActivityRepository(request_session).bulk_create(
+                _bulk_events(user.id, base=_utcnow() - timedelta(minutes=30))
+            )
+            BehaviorEngineService(request_session).build_profile(user.id)
+
+        response = onboarded_client.get("/api/v1/profile")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["interests"][0] == "Development"
+        assert "Finance" in body["interests"]
+        assert body["generated_at"] is not None
+        assert 0.0 <= body["friction_score"] <= 1.0
