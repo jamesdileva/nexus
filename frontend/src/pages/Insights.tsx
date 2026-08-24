@@ -2,11 +2,12 @@ import { useEffect } from 'react';
 import FrictionPoint from '../components/FrictionPoint';
 import InterestTag from '../components/InterestTag';
 import { useBehaviorContext } from '../contexts/BehaviorContext';
-import { useBehaviorProfile, useFrictionPoints } from '../hooks/useBehavior';
+import { useBehaviorProfile, useFrictionPoints, useWorkflows } from '../hooks/useBehavior';
 
 export default function Insights() {
   const profile = useBehaviorProfile();
   const friction = useFrictionPoints();
+  const workflows = useWorkflows();
   const { setProfile } = useBehaviorContext();
 
   useEffect(() => {
@@ -19,7 +20,7 @@ export default function Insights() {
     <section aria-labelledby="insights-heading">
       <h1 id="insights-heading">Insights</h1>
 
-      {(profile.isLoading || friction.isLoading) && (
+      {(profile.isLoading || friction.isLoading || workflows.isLoading) && (
         <p role="status">Loading insights…</p>
       )}
       {(profile.isError || friction.isError) && (
@@ -52,6 +53,21 @@ export default function Insights() {
                 </li>
               ))}
             </ul>
+          )}
+        </>
+      )}
+
+      {workflows.data && (
+        <>
+          <h2>Workflows</h2>
+          {workflows.data.workflows.length === 0 ? (
+            <p>No workflows detected yet.</p>
+          ) : (
+            <p data-testid="workflow-summary">
+              {workflows.data.workflows.length} workflow
+              {workflows.data.workflows.length === 1 ? '' : 's'} detected — top:{' '}
+              <strong>{workflows.data.workflows[0].name}</strong>
+            </p>
           )}
         </>
       )}

@@ -3,6 +3,7 @@ import ActivityOverview from '../pages/ActivityOverview';
 import Dashboard from '../pages/Dashboard';
 import Insights from '../pages/Insights';
 import Onboarding from '../pages/Onboarding';
+import Workflows from '../pages/Workflows';
 
 export default function AppRoutes() {
   return (
@@ -11,6 +12,7 @@ export default function AppRoutes() {
       <Route path="/activity" element={<ActivityOverview />} />
       <Route path="/insights" element={<Insights />} />
       <Route path="/onboarding" element={<Onboarding />} />
+      <Route path="/workflows" element={<Workflows />} />
     </Routes>
   );
 }

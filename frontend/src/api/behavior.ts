@@ -10,6 +10,19 @@ export interface FrictionSignal {
   threshold: number;
 }
 
+export interface Workflow {
+  id: string;
+  name: string;
+  sequence: string[];
+  frequency: number;
+  consistency: number;
+  confidence: number;
+  first_seen: string;
+  last_seen: string;
+  avg_duration_ms?: number | null;
+  description?: string | null;
+}
+
 export interface BehaviorProfileData {
   interests: string[];
   workflows: unknown[];
@@ -19,7 +32,7 @@ export interface BehaviorProfileData {
 }
 
 export interface WorkflowsData {
-  workflows: unknown[];
+  workflows: Workflow[];
 }
 
 export interface FrictionPointsData {
