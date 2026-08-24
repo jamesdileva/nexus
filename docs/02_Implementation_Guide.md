@@ -750,7 +750,7 @@ Uses sequential pattern mining (SPADE-style) on app transition sequences:
 |-------------|-----------------|-----------|
 | `excessive_switching` | Count unique app switches per hour | >10 per hour |
 | `repeated_actions` | Same app sequence detected >5 times per day | 5+ per day |
-| `manual_process` | Same set of apps opened within 5 min window daily | 3+ occurrences |
+| `manual_process` | Same app opened before noon on multiple distinct mornings (startup routine) | 3+ distinct mornings |
 | `abandoned_tabs` | Browser tabs open >48 hours, never revisits | 1+ per week |
 | `long_timedelta` | Long gaps between dependent steps in a workflow | >2 hours gap |
 
