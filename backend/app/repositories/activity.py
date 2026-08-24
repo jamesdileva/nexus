@@ -137,6 +137,29 @@ class ActivityRepository(BaseRepository):
         """Events within [start, end], chronological (report generation)."""
         return self.get_events_for_analysis(user_id, start, end)
 
+    def get_browser_visits_for_analysis(
+        self, user_id: str, start: datetime, end: datetime
+    ) -> list[dict]:
+        """Linked browser visits within [start, end], chronological."""
+        statement = (
+            select(
+                BrowserEvent.domain,
+                BrowserEvent.visit_duration_ms,
+                BrowserEvent.timestamp,
+            )
+            .join(ActivityEvent, ActivityEvent.id == BrowserEvent.activity_event_id)
+            .where(
+                ActivityEvent.user_id == user_id,
+                BrowserEvent.timestamp >= start,
+                BrowserEvent.timestamp <= end,
+            )
+            .order_by(BrowserEvent.timestamp)
+        )
+        return [
+            {"domain": domain, "visit_duration_ms": duration or 0, "timestamp": stamp}
+            for domain, duration, stamp in self.session.exec(statement).all()
+        ]
+
     def get_app_sequence(
         self, user_id: str, start: datetime, end: datetime
     ) -> list[ActivityEvent]:

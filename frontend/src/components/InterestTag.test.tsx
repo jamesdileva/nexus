@@ -8,6 +8,17 @@ describe('InterestTag', () => {
     expect(screen.getByText('Development')).toBeInTheDocument();
   });
 
+  it('shows no percentage without a confidence value', () => {
+    render(<InterestTag name="Finance" />);
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+  });
+
+  it('displays confidence as a rounded percentage', () => {
+    render(<InterestTag name="Development" confidence={0.6234} />);
+    expect(screen.getByText('Development')).toBeInTheDocument();
+    expect(screen.getByText('62%')).toBeInTheDocument();
+  });
+
   it('uses the palette color for known categories', () => {
     expect(interestColor('Finance')).toBe('#059669');
     expect(interestColor('Development')).toBe('#2563eb');

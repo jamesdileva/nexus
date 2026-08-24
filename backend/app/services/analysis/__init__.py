@@ -2,6 +2,7 @@
 
 from app.services.analysis.behavior_engine import (
     BehaviorEngineService,
+    categorize_domain,
     categorize_event,
     load_categories,
 )
@@ -12,6 +13,7 @@ __all__ = [
     "BehaviorEngineService",
     "FrictionDetector",
     "PatternDetector",
+    "categorize_domain",
     "categorize_event",
     "load_categories",
 ]

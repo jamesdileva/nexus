@@ -18,7 +18,13 @@ export function interestColor(name: string): string {
   return TAG_COLORS[name] ?? DEFAULT_COLOR;
 }
 
-export default function InterestTag({ name }: { name: string }) {
+export default function InterestTag({
+  name,
+  confidence,
+}: {
+  name: string;
+  confidence?: number;
+}) {
   const style: CSSProperties = {
     backgroundColor: interestColor(name),
     borderRadius: '9999px',
@@ -29,6 +35,12 @@ export default function InterestTag({ name }: { name: string }) {
   return (
     <span className="interest-tag" style={style}>
       {name}
+      {confidence !== undefined && (
+        <span className="interest-confidence">
+          {' '}
+          {Math.round(confidence * 100)}%
+        </span>
+      )}
     </span>
   );
 }

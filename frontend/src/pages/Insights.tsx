@@ -49,7 +49,12 @@ export default function Insights() {
                   key={interest}
                   style={{ display: 'inline', marginRight: '0.5rem' }}
                 >
-                  <InterestTag name={interest} />
+                  <InterestTag
+                    name={interest}
+                    confidence={
+                      profile.data?.interest_confidence?.[interest]
+                    }
+                  />
                 </li>
               ))}
             </ul>

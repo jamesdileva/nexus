@@ -104,6 +104,23 @@ describe('Insights', () => {
     expect(screen.getByText('high')).toBeInTheDocument();
   });
 
+  it('renders interests with confidence percentages when provided', async () => {
+    mockProfile.mockResolvedValue({
+      interests: ['Development'],
+      interest_confidence: { Development: 0.62 },
+      workflows: [],
+      pain_points: [],
+      friction_score: 0,
+      generated_at: null,
+    });
+    mockFriction.mockResolvedValue({ friction_points: [] });
+    render(<Insights />, { wrapper: createWrapper() });
+    await waitFor(() =>
+      expect(screen.getByText('Development')).toBeInTheDocument(),
+    );
+    expect(screen.getByText('62%')).toBeInTheDocument();
+  });
+
   it('renders empty states when nothing has been detected yet', async () => {
     mockProfile.mockResolvedValue({
       interests: [],

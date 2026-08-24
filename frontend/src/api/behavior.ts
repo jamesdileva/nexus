@@ -26,6 +26,7 @@ export interface Workflow {
 
 export interface BehaviorProfileData {
   interests: string[];
+  interest_confidence?: Record<string, number>;
   workflows: unknown[];
   pain_points: FrictionSignal[];
   friction_score: number;

@@ -342,7 +342,8 @@ class TestBuildProfile:
         assert isinstance(profile.pain_points, list)
         assert profile.workflows == []
         assert 0.0 <= profile.friction_score <= 1.0
-        assert profile.profile_data == {"event_count": len(_bulk_events("u-1"))}
+        assert profile.profile_data["event_count"] == len(_bulk_events("u-1"))
+        assert "interest_confidence" in profile.profile_data
 
     def test_profile_without_events_is_empty_but_saved(self, session):
         profile = BehaviorEngineService(session).build_profile("u-empty")

@@ -36,8 +36,10 @@ def get_profile(
             pain_points=[],
             friction_score=0.0,
         )
+    data = profile.profile_data if isinstance(profile.profile_data, dict) else {}
     return ProfileResponse(
         interests=profile.interests or [],
+        interest_confidence=data.get("interest_confidence") or {},
         workflows=profile.workflows or [],
         pain_points=profile.pain_points or [],
         friction_score=profile.friction_score,

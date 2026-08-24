@@ -12,6 +12,7 @@ class ProfileResponse(BaseModel):
     """Current behavior profile (empty structure when none generated yet)."""
 
     interests: list[Any]
+    interest_confidence: dict[str, float] = {}
     workflows: list[Any]
     pain_points: list[Any]
     friction_score: float
