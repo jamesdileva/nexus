@@ -2,6 +2,7 @@ import { formatDurationMs } from '../api/activity';
 import { useTodaySummary } from '../hooks/useActivity';
 import { useDailyReport } from '../hooks/useReports';
 import { useBehaviorProfile, useFrictionPoints } from '../hooks/useBehavior';
+import { useTopDomains } from '../hooks/useBrowser';
 import DailyReportCard from '../components/DailyReportCard';
 import FrictionDashboard from '../components/FrictionDashboard';
 import FrictionHeatmap from '../components/FrictionHeatmap';
@@ -12,7 +13,11 @@ export default function Dashboard() {
   const report = useDailyReport();
   const profile = useBehaviorProfile();
   const friction = useFrictionPoints();
+  const browserDomains = useTopDomains();
   const topApp = data?.top_apps[0];
+  const totalVisits = browserDomains.data
+    ? browserDomains.data.domains.reduce((sum, d) => sum + d.visit_count, 0)
+    : 0;
 
   return (
     <section aria-labelledby="dashboard-heading">
@@ -66,6 +71,27 @@ export default function Dashboard() {
           />
           <FrictionHeatmap points={friction.data.friction_points} />
         </>
+      )}
+
+      <h2>Browser activity</h2>
+      {browserDomains.isLoading && <p role="status">Loading browser data…</p>}
+      {browserDomains.isError && <p role="alert">Could not load browser data.</p>}
+      {browserDomains.data && totalVisits > 0 && (
+        <div className="stats">
+          <div>
+            <span>Top domain (7d)</span>
+            <strong data-testid="dashboard-top-domain">
+              {browserDomains.data.domains[0]?.domain}
+            </strong>
+          </div>
+          <div>
+            <span>Visits (7d)</span>
+            <strong>{totalVisits}</strong>
+          </div>
+        </div>
+      )}
+      {browserDomains.data && totalVisits === 0 && (
+        <p>No browser activity recorded yet.</p>
       )}
 
       <h2>Recommendation preview</h2>

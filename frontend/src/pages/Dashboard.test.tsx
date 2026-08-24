@@ -10,6 +10,7 @@ import {
   fetchBehaviorProfile,
   fetchFrictionPoints,
 } from '../api/behavior';
+import { fetchTopDomains } from '../api/browser';
 
 vi.mock('../api/activity', async () => {
   const actual =
@@ -47,12 +48,19 @@ vi.mock('../api/behavior', async () => {
   };
 });
 
+vi.mock('../api/browser', async () => {
+  const actual =
+    await vi.importActual<typeof import('../api/browser')>('../api/browser');
+  return { ...actual, fetchTopDomains: vi.fn() };
+});
+
 const mockFetch = vi.mocked(fetchTodaySummary);
 const mockReportFetch = vi.mocked(fetchDailyReport);
 const mockOnboarding = vi.mocked(fetchOnboardingStatus);
 const mockSettings = vi.mocked(fetchSettings);
 const mockProfile = vi.mocked(fetchBehaviorProfile);
 const mockFriction = vi.mocked(fetchFrictionPoints);
+const mockBrowserDomains = vi.mocked(fetchTopDomains);
 
 const emptyReport: DailyReport = {
   date: '2024-01-15',
@@ -91,6 +99,7 @@ beforeEach(() => {
     generated_at: null,
   });
   mockFriction.mockResolvedValue({ friction_points: [] });
+  mockBrowserDomains.mockResolvedValue({ domains: [] });
 });
 
 describe('Dashboard', () => {
@@ -214,6 +223,31 @@ describe('Dashboard', () => {
 
     expect(await screen.findByText('No friction detected.')).toBeInTheDocument();
     expect(screen.getByText(/switching intensity/i)).toBeInTheDocument();
+  });
+
+  it('summarizes browser activity with top domain and visit total', async () => {
+    mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
+    mockBrowserDomains.mockResolvedValue({
+      domains: [
+        { domain: 'github.com', visit_count: 30, avg_duration_ms: 60_000 },
+        { domain: 'news.ycombinator.com', visit_count: 10, avg_duration_ms: 20_000 },
+      ],
+    });
+    renderWithProviders(<Dashboard />);
+
+    expect(
+      await screen.findByTestId('dashboard-top-domain'),
+    ).toHaveTextContent('github.com');
+    expect(screen.getByText('40')).toBeInTheDocument();
+  });
+
+  it('notes when no browser activity has been recorded', async () => {
+    mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
+    renderWithProviders(<Dashboard />);
+
+    expect(
+      await screen.findByText('No browser activity recorded yet.'),
+    ).toBeInTheDocument();
   });
 
   it('surfaces a friction load failure separately', async () => {
