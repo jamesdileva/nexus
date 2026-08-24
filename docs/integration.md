@@ -66,14 +66,17 @@ the Dashboard loads once onboarding completes and events accumulate.
 
 ### 3.2 Desktop development (Tauri)
 
-Config lives in `frontend/src-tauri/tauri.conf.ts`:
+Config lives in `frontend/src-tauri/tauri.conf.json`:
 `beforeDevCommand: npm run dev`, `devUrl: http://127.0.0.1:5173`,
 `beforeBuildCommand: npm run build`, `frontendDist: ../dist`.
 
-**Status:** the Tauri configuration is in place, but the Rust crate itself is not yet
-scaffolded (no `Cargo.toml`/`src-tauri/src`), so `npm run tauri dev` requires running
-`tauri init` (or adding `@tauri-apps/cli`) first. Until then, browser mode above is the
-supported integration path.
+**Status:** the Rust crate (`Cargo.toml`, `build.rs`, `src/main.rs`, `src/lib.rs`)
+is scaffolded and `cargo check` passes (Rust 1.98 / tauri 2.11). A placeholder
+app icon lives at `src-tauri/icons/icon.ico`. The interactive window launch
+(`npm run tauri dev`) is wired via the frontend `tauri` script but has not been
+manually verified yet; browser mode above remains the supported day-to-day path.
+The backend still must be started separately — it does not launch from the
+Tauri config today.
 
 ### 3.3 Packaged desktop build (planned)
 
