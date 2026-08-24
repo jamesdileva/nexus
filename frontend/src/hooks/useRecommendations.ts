@@ -12,7 +12,7 @@ import {
   type StatusUpdateData,
 } from '../api/recommendations';
 
-const REFRESH_INTERVAL_MS = 60_000;
+const REFRESH_INTERVAL_MS = 30_000;
 
 export const FEEDBACK_STATUS_BY_RATING: Record<
   FeedbackRating,
@@ -23,10 +23,13 @@ export const FEEDBACK_STATUS_BY_RATING: Record<
   ignore: 'dismissed',
 };
 
-export function useRecommendations(status?: RecommendationStatus) {
+export function useRecommendations(
+  status?: RecommendationStatus,
+  limit?: number,
+) {
   return useQuery<RecommendationListData, Error>({
-    queryKey: ['recommendations', 'list', status ?? 'all'],
-    queryFn: () => fetchRecommendations(status),
+    queryKey: ['recommendations', 'list', status ?? 'all', limit ?? 'none'],
+    queryFn: () => fetchRecommendations(status, limit),
     refetchInterval: REFRESH_INTERVAL_MS,
   });
 }

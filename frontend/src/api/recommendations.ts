@@ -51,16 +51,24 @@ export const api = axios.create({
   timeout: 5000,
 });
 
-function statusParams(status?: RecommendationStatus) {
-  return status ? { params: { status } } : undefined;
+function statusParams(status?: RecommendationStatus, limit?: number) {
+  const params: Record<string, unknown> = {};
+  if (status) {
+    params.status = status;
+  }
+  if (limit !== undefined) {
+    params.limit = limit;
+  }
+  return Object.keys(params).length > 0 ? { params } : undefined;
 }
 
 export async function fetchRecommendations(
   status?: RecommendationStatus,
+  limit?: number,
 ): Promise<RecommendationListData> {
   const { data } = await api.get<RecommendationListData>(
     '/recommendations',
-    statusParams(status),
+    statusParams(status, limit),
   );
   return data;
 }

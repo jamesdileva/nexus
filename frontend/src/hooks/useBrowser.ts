@@ -8,7 +8,7 @@ import {
   type TopDomainsData,
 } from '../api/browser';
 
-const REFRESH_INTERVAL_MS = 60_000;
+const REFRESH_INTERVAL_MS = 30_000;
 
 export function useTopDomains(days = 7, limit = 10) {
   return useQuery<TopDomainsData, Error>({

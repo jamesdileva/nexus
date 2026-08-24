@@ -1,5 +1,14 @@
 import { formatDurationMs, type AppBreakdownEntry } from '../api/activity';
 
+export const BAR_COLORS = [
+  '#4a90d9',
+  '#16a34a',
+  '#f59e0b',
+  '#8b5cf6',
+  '#ef4444',
+  '#0ea5e9',
+];
+
 interface TimeUsageChartProps {
   data: AppBreakdownEntry[];
   height?: number;
@@ -18,7 +27,7 @@ export default function TimeUsageChart({
   const max = sorted[0].total_ms;
   return (
     <div className="time-usage-chart" aria-label="Time spent by application">
-      {sorted.map((entry) => (
+      {sorted.map((entry, index) => (
         <div
           key={entry.application}
           data-testid={`chart-row-${entry.application}`}
@@ -29,10 +38,11 @@ export default function TimeUsageChart({
           </span>
           <div style={{ flexGrow: 1 }}>
             <div
+              data-testid={`chart-bar-${entry.application}`}
               style={{
                 width: `${max > 0 ? (entry.total_ms / max) * 100 : 0}%`,
                 height,
-                background: '#4a90d9',
+                background: BAR_COLORS[index % BAR_COLORS.length],
               }}
             />
           </div>

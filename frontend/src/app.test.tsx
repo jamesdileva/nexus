@@ -46,7 +46,7 @@ describe('App', () => {
       expect(screen.getByText('Total time today')).toBeInTheDocument(),
     );
     expect(screen.getByText('1h 1m')).toBeInTheDocument();
-    expect(screen.getByText('Code.exe')).toBeInTheDocument();
+    expect(screen.getAllByText('Code.exe').length).toBeGreaterThanOrEqual(2);
   });
 
   it('renders the activity overview route with chart and table', async () => {

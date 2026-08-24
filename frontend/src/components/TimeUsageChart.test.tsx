@@ -38,4 +38,16 @@ describe('TimeUsageChart', () => {
     render(<TimeUsageChart data={[]} />);
     expect(screen.getByText(/no activity recorded/i)).toBeInTheDocument();
   });
+
+  it('color-codes bars with a rotating palette', () => {
+    render(<TimeUsageChart data={entries} />);
+    const codeBar = screen.getByTestId(
+      'chart-bar-Code.exe',
+    ) as HTMLElement | null;
+    const chromeBar = screen.getByTestId(
+      'chart-bar-chrome.exe',
+    ) as HTMLElement | null;
+    expect(codeBar?.style.background).toBeTruthy();
+    expect(codeBar?.style.background).not.toBe(chromeBar?.style.background);
+  });
 });

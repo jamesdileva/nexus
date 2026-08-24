@@ -1,27 +1,41 @@
-import { formatDurationMs } from '../api/activity';
-import { Link } from 'react-router-dom';
+import { formatDurationMs, type AppBreakdownEntry, type AppUsage } from '../api/activity';
 import { useTodaySummary } from '../hooks/useActivity';
 import { useDailyReport } from '../hooks/useReports';
-import { useBehaviorProfile, useFrictionPoints } from '../hooks/useBehavior';
+import {
+  useBehaviorProfile,
+  useFrictionPoints,
+  useWorkflows,
+} from '../hooks/useBehavior';
 import { useTopDomains } from '../hooks/useBrowser';
 import { useRecommendations } from '../hooks/useRecommendations';
+import BrowserSummary from '../components/BrowserSummary';
 import DailyReportCard from '../components/DailyReportCard';
 import FrictionDashboard from '../components/FrictionDashboard';
 import FrictionHeatmap from '../components/FrictionHeatmap';
 import ObservationProgress from '../components/ObservationProgress';
-import RecommendationCard from '../components/RecommendationCard';
+import RecommendationPreview from '../components/RecommendationPreview';
+import TimeUsageChart from '../components/TimeUsageChart';
+import WorkflowSummary from '../components/WorkflowSummary';
+
+function todayChartEntries(topApps: AppUsage[]): AppBreakdownEntry[] {
+  const total = topApps.reduce((sum, app) => sum + app.duration_ms, 0);
+  return topApps.map((app) => ({
+    application: app.app,
+    category: null,
+    total_ms: app.duration_ms,
+    percentage: total > 0 ? (app.duration_ms / total) * 100 : 0,
+  }));
+}
 
 export default function Dashboard() {
   const { data, isLoading, isError } = useTodaySummary();
   const report = useDailyReport();
   const profile = useBehaviorProfile();
   const friction = useFrictionPoints();
+  const workflows = useWorkflows();
   const browserDomains = useTopDomains();
-  const recommendations = useRecommendations();
+  const recommendations = useRecommendations('new', 3);
   const topApp = data?.top_apps[0];
-  const totalVisits = browserDomains.data
-    ? browserDomains.data.domains.reduce((sum, d) => sum + d.visit_count, 0)
-    : 0;
 
   return (
     <section aria-labelledby="dashboard-heading">
@@ -30,6 +44,7 @@ export default function Dashboard() {
 
       <ObservationProgress />
 
+      <h2>Time usage</h2>
       {isLoading && <p role="status">Loading activity data…</p>}
       {isError && (
         <p role="alert">
@@ -37,17 +52,32 @@ export default function Dashboard() {
         </p>
       )}
 
-      {data && (
-        <div className="stats">
-          <div>
-            <span>Total time today</span>
-            <strong>{formatDurationMs(data.total_duration_ms)}</strong>
+      {data && !isError && (
+        <>
+          <div className="stats">
+            <div>
+              <span>Total time today</span>
+              <strong>{formatDurationMs(data.total_duration_ms)}</strong>
+            </div>
+            <div>
+              <span>Top application</span>
+              <strong>{topApp ? topApp.app : 'None recorded yet'}</strong>
+            </div>
           </div>
-          <div>
-            <span>Top application</span>
-            <strong>{topApp ? topApp.app : 'None recorded yet'}</strong>
-          </div>
-        </div>
+          {data.top_apps.length > 0 && (
+            <TimeUsageChart
+              data={todayChartEntries(data.top_apps)}
+              showPercentages
+            />
+          )}
+        </>
+      )}
+
+      <h2>Workflows</h2>
+      {workflows.isLoading && <p role="status">Loading workflows…</p>}
+      {workflows.isError && <p role="alert">Could not load workflows.</p>}
+      {workflows.data && !workflows.isError && (
+        <WorkflowSummary workflows={workflows.data.workflows} />
       )}
 
       <h2>Daily report</h2>
@@ -80,22 +110,8 @@ export default function Dashboard() {
       <h2>Browser activity</h2>
       {browserDomains.isLoading && <p role="status">Loading browser data…</p>}
       {browserDomains.isError && <p role="alert">Could not load browser data.</p>}
-      {browserDomains.data && totalVisits > 0 && (
-        <div className="stats">
-          <div>
-            <span>Top domain (7d)</span>
-            <strong data-testid="dashboard-top-domain">
-              {browserDomains.data.domains[0]?.domain}
-            </strong>
-          </div>
-          <div>
-            <span>Visits (7d)</span>
-            <strong>{totalVisits}</strong>
-          </div>
-        </div>
-      )}
-      {browserDomains.data && totalVisits === 0 && (
-        <p>No browser activity recorded yet.</p>
+      {browserDomains.data && !browserDomains.isError && (
+        <BrowserSummary domains={browserDomains.data.domains} />
       )}
 
       <h2>Recommendation preview</h2>
@@ -105,30 +121,12 @@ export default function Dashboard() {
       {recommendations.isError && (
         <p role="alert">Could not load recommendations.</p>
       )}
-      {recommendations.data &&
-        recommendations.data.recommendations.length === 0 && (
-          <p>Recommendations appear here once the observation period completes.</p>
-        )}
-      {recommendations.data &&
-        recommendations.data.recommendations.length > 0 && (
-          <>
-            <p>
-              <Link to="/recommendations">
-                View all ({recommendations.data.recommendations.length})
-              </Link>
-            </p>
-            <ul
-              aria-label="Latest recommendations"
-              style={{ listStyle: 'none', padding: 0 }}
-            >
-              {recommendations.data.recommendations.slice(0, 3).map((rec) => (
-                <li key={rec.id}>
-                  <RecommendationCard recommendation={rec} />
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+      {recommendations.data && !recommendations.isError && (
+        <RecommendationPreview
+          recommendations={recommendations.data.recommendations}
+          totalNew={recommendations.data.total_new}
+        />
+      )}
     </section>
   );
 }

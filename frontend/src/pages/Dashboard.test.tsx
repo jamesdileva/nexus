@@ -10,6 +10,7 @@ import { fetchSettings } from '../api/settings';
 import {
   fetchBehaviorProfile,
   fetchFrictionPoints,
+  fetchWorkflows,
 } from '../api/behavior';
 import { fetchTopDomains } from '../api/browser';
 import { fetchRecommendations } from '../api/recommendations';
@@ -47,6 +48,7 @@ vi.mock('../api/behavior', async () => {
     ...actual,
     fetchBehaviorProfile: vi.fn(),
     fetchFrictionPoints: vi.fn(),
+    fetchWorkflows: vi.fn(),
   };
 });
 
@@ -70,6 +72,7 @@ const mockOnboarding = vi.mocked(fetchOnboardingStatus);
 const mockSettings = vi.mocked(fetchSettings);
 const mockProfile = vi.mocked(fetchBehaviorProfile);
 const mockFriction = vi.mocked(fetchFrictionPoints);
+const mockWorkflows = vi.mocked(fetchWorkflows);
 const mockBrowserDomains = vi.mocked(fetchTopDomains);
 const mockRecommendations = vi.mocked(fetchRecommendations);
 
@@ -114,6 +117,7 @@ beforeEach(() => {
     generated_at: null,
   });
   mockFriction.mockResolvedValue({ friction_points: [] });
+  mockWorkflows.mockResolvedValue({ workflows: [] });
   mockBrowserDomains.mockResolvedValue({ domains: [] });
   mockRecommendations.mockResolvedValue({
     recommendations: [],
@@ -132,7 +136,7 @@ describe('Dashboard', () => {
       expect(screen.getByText('Total time today')).toBeInTheDocument(),
     );
     expect(screen.getByText('2h 5m')).toBeInTheDocument();
-    expect(screen.getByText('Code.exe')).toBeInTheDocument();
+    expect(screen.getAllByText('Code.exe').length).toBeGreaterThanOrEqual(1);
   });
 
   it('shows the recommendation preview placeholder', async () => {
@@ -310,5 +314,61 @@ describe('Dashboard', () => {
       await screen.findByText('Could not load friction data.'),
     ).toBeInTheDocument();
     expect(screen.queryByTestId('friction-dashboard')).not.toBeInTheDocument();
+  });
+
+  it('renders the time usage chart for the apps recorded today', async () => {
+    mockFetch.mockResolvedValue({
+      total_duration_ms: 2 * 3_600_000 + 30 * 60_000,
+      top_apps: [
+        { app: 'Code.exe', duration_ms: 2 * 3_600_000 },
+        { app: 'Chrome.exe', duration_ms: 30 * 60_000 },
+      ],
+    });
+    renderWithProviders(<Dashboard />);
+
+    expect(await screen.findByTestId('chart-row-Code.exe')).toBeInTheDocument();
+    expect(screen.getByTestId('chart-row-Chrome.exe')).toBeInTheDocument();
+  });
+
+  it('omits the chart while nothing has been tracked today', async () => {
+    mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
+    renderWithProviders(<Dashboard />);
+
+    expect(
+      await screen.findByText('None recorded yet'),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('Time spent by application')).not.toBeInTheDocument();
+  });
+
+  it('lists detected workflows with their frequency', async () => {
+    mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
+    mockWorkflows.mockResolvedValue({
+      workflows: [
+        {
+          id: 'wf-1',
+          name: 'Morning triage',
+          sequence: ['Code.exe', 'Chrome.exe'],
+          frequency: 12,
+          consistency: 0.9,
+          confidence: 0.85,
+          first_seen: '2026-08-01T09:00:00Z',
+          last_seen: '2026-08-20T09:00:00Z',
+        },
+      ],
+    });
+    renderWithProviders(<Dashboard />);
+
+    expect(await screen.findByTestId('workflow-wf-1')).toBeInTheDocument();
+    expect(screen.getByText(/Seen 12x/)).toBeInTheDocument();
+  });
+
+  it('requests only the three newest new recommendations for the preview', async () => {
+    mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
+    renderWithProviders(<Dashboard />);
+
+    await screen.findByText('Recommendation preview');
+    await waitFor(() =>
+      expect(mockRecommendations).toHaveBeenCalledWith('new', 3),
+    );
   });
 });

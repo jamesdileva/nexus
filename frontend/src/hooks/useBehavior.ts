@@ -8,7 +8,7 @@ import {
   type WorkflowsData,
 } from '../api/behavior';
 
-const REFRESH_INTERVAL_MS = 60_000;
+const REFRESH_INTERVAL_MS = 30_000;
 
 export function useBehaviorProfile() {
   return useQuery<BehaviorProfileData, Error>({

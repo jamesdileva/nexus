@@ -48,6 +48,26 @@ describe('recommendations API client', () => {
     expect(params).toEqual({ status: 'dismissed' });
   });
 
+  it('passes status and limit filters together', async () => {
+    let params: unknown;
+    api.defaults.adapter = async (config) => {
+      params = config.params;
+      return jsonResponse(config, list);
+    };
+    await fetchRecommendations('new', 3);
+    expect(params).toEqual({ status: 'new', limit: 3 });
+  });
+
+  it('passes a limit without a status filter', async () => {
+    let params: unknown;
+    api.defaults.adapter = async (config) => {
+      params = config.params;
+      return jsonResponse(config, list);
+    };
+    await fetchRecommendations(undefined, 5);
+    expect(params).toEqual({ limit: 5 });
+  });
+
   it('GETs one recommendation by id', async () => {
     let requestedUrl = '';
     api.defaults.adapter = async (config) => {

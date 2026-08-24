@@ -59,7 +59,7 @@ describe('useRecommendations', () => {
       wrapper: makeWrapper(),
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(mockList).toHaveBeenCalledWith(undefined);
+    expect(mockList).toHaveBeenCalledWith(undefined, undefined);
   });
 
   it('passes a status filter through', async () => {
@@ -68,7 +68,16 @@ describe('useRecommendations', () => {
       wrapper: makeWrapper(),
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(mockList).toHaveBeenCalledWith('accepted');
+    expect(mockList).toHaveBeenCalledWith('accepted', undefined);
+  });
+
+  it('passes a limit through for dashboard previews', async () => {
+    mockList.mockResolvedValue({ recommendations: [], total_new: 0 });
+    const { result } = renderHook(() => useRecommendations('new', 3), {
+      wrapper: makeWrapper(),
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockList).toHaveBeenCalledWith('new', 3);
   });
 });
 
