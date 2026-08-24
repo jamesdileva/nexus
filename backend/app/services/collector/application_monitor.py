@@ -75,22 +75,25 @@ def get_active_process_name() -> Optional[str]:
 
 
 class ApplicationMonitor:
-    """Records application-focus events from foreground-window observations."""
+    """Records application-focus events from foreground-window observations.
+
+    Instances hold focus state across polls; the database session is supplied
+    per ``poll()`` call so one long-lived monitor can write through short-lived
+    sessions.
+    """
 
     def __init__(
         self,
-        db_session: Session,
         user_id: str,
         *,
         now_fn: Callable[[], datetime] = _utcnow,
     ) -> None:
-        self.session = db_session
         self.user_id = user_id
         self._now = now_fn
         self._last_active_app: Optional[str] = None
         self._last_focus_time: Optional[datetime] = None
 
-    def poll(self) -> None:
+    def poll(self, db_session: Session) -> None:
         """Observe the active application once; store an event on switch/gap."""
         now = self._now()
         active_app = self._get_active_application()
@@ -100,7 +103,7 @@ class ApplicationMonitor:
             and now - self._last_focus_time >= SESSION_GAP
         )
         if switched or gapped:
-            self._record_app_switch(now)
+            self._record_app_switch(db_session, now)
             self._last_active_app = active_app
             self._last_focus_time = now
 
@@ -108,7 +111,7 @@ class ApplicationMonitor:
         """Process name of the active window (psutil + pywin32 on Windows)."""
         return get_active_process_name()
 
-    def _record_app_switch(self, now: datetime) -> None:
+    def _record_app_switch(self, db_session: Session, now: datetime) -> None:
         """Store the previous focus period, capped at the session-gap boundary."""
         if self._last_active_app is None or self._last_focus_time is None:
             return
@@ -121,16 +124,20 @@ class ApplicationMonitor:
             duration_ms=duration_ms,
             timestamp=self._last_focus_time,
         )
-        ActivityRepository(self.session).create_event(event)
+        ActivityRepository(db_session).create_event(event)
 
 
 async def run_collection_loop(interval_seconds: float = POLL_INTERVAL_SECONDS) -> None:
     """Background task: run one collection cycle every interval until cancelled.
 
-    Resolves the default local user on every cycle; before onboarding has run
-    there is nothing to attribute events to, so cycles are skipped. Any error
-    in a single cycle is logged and swallowed so collection keeps running.
+    Collector instances persist across cycles so focus/title state survives;
+    only the database session is opened per cycle. The default local user is
+    resolved on every cycle; before onboarding has run there is nothing to
+    attribute events to, so cycles are skipped. Any error in a single cycle is
+    logged and swallowed so collection keeps running.
     """
+    monitor: Optional[ApplicationMonitor] = None
+    analyzer: Optional[WindowAnalyzer] = None
     while True:
         try:
             from app.services.collector.window_analyzer import WindowAnalyzer
@@ -138,8 +145,12 @@ async def run_collection_loop(interval_seconds: float = POLL_INTERVAL_SECONDS) -
             with Session(get_engine()) as db:
                 user = find_default_user(db)
                 if user is not None:
-                    ApplicationMonitor(db, user.id).poll()
-                    WindowAnalyzer(db, user.id).analyze()
+                    if monitor is None or monitor.user_id != user.id:
+                        monitor = ApplicationMonitor(user.id)
+                    if analyzer is None or analyzer.user_id != user.id:
+                        analyzer = WindowAnalyzer(user.id)
+                    monitor.poll(db)
+                    analyzer.analyze(db)
         except asyncio.CancelledError:
             raise
         except Exception:

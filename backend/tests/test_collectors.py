@@ -111,9 +111,9 @@ def test_helpers_survive_os_errors(monkeypatch):
 def test_first_poll_observes_without_event(session, user, monkeypatch):
     clock = FixedStepClock(_utcnow())
     monkeypatch.setattr(am, "get_active_process_name", lambda: "code.exe")
-    monitor = ApplicationMonitor(session, user.id, now_fn=clock)
+    monitor = ApplicationMonitor(user.id, now_fn=clock)
 
-    monitor.poll()
+    monitor.poll(session)
 
     assert _stored_events(session) == []
     assert monitor._last_active_app == "code.exe"
@@ -125,10 +125,10 @@ def test_same_app_poll_records_nothing(session, user, monkeypatch):
     clock = FixedStepClock(start)
     clock.advance(timedelta(seconds=5))
     monkeypatch.setattr(am, "get_active_process_name", lambda: "code.exe")
-    monitor = ApplicationMonitor(session, user.id, now_fn=clock)
+    monitor = ApplicationMonitor(user.id, now_fn=clock)
 
-    monitor.poll()
-    monitor.poll()
+    monitor.poll(session)
+    monitor.poll(session)
 
     assert _stored_events(session) == []
 
@@ -139,11 +139,11 @@ def test_app_switch_records_previous_duration(session, user, monkeypatch):
     clock.advance(timedelta(seconds=10))
     apps = iter(["code.exe", "code.exe", "chrome.exe"])
     monkeypatch.setattr(am, "get_active_process_name", lambda: next(apps))
-    monitor = ApplicationMonitor(session, user.id, now_fn=clock)
+    monitor = ApplicationMonitor(user.id, now_fn=clock)
 
-    monitor.poll()
-    monitor.poll()
-    monitor.poll()
+    monitor.poll(session)
+    monitor.poll(session)
+    monitor.poll(session)
 
     events = _stored_events(session)
     assert len(events) == 1
@@ -161,10 +161,10 @@ def test_session_gap_splits_and_caps_duration(session, user, monkeypatch):
     clock.advance(SESSION_GAP + timedelta(minutes=1))
     apps = iter(["code.exe", "code.exe", "code.exe"])
     monkeypatch.setattr(am, "get_active_process_name", lambda: next(apps))
-    monitor = ApplicationMonitor(session, user.id, now_fn=clock)
+    monitor = ApplicationMonitor(user.id, now_fn=clock)
 
-    monitor.poll()
-    monitor.poll()
+    monitor.poll(session)
+    monitor.poll(session)
 
     events = sorted(_stored_events(session), key=lambda e: e.timestamp)
     assert len(events) == 1
@@ -199,11 +199,11 @@ def test_analyze_captures_title_once_per_change(session, user, monkeypatch):
     monkeypatch.setattr(
         am, "get_active_window_title", lambda: fake_pair()[1]
     )
-    analyzer = WindowAnalyzer(session, user.id, now_fn=clock)
+    analyzer = WindowAnalyzer(user.id, now_fn=clock)
 
-    analyzer.analyze()
-    analyzer.analyze()
-    analyzer.analyze()
+    analyzer.analyze(session)
+    analyzer.analyze(session)
+    analyzer.analyze(session)
 
     events = _stored_events(session)
     assert [e.window_title for e in events] == ["report.docx - Word", "budget.xlsx - Excel"]
@@ -214,10 +214,10 @@ def test_analyze_captures_title_once_per_change(session, user, monkeypatch):
 def test_analyze_skips_when_nothing_observable(session, user, monkeypatch):
     monkeypatch.setattr(am, "get_active_process_name", lambda: None)
     monkeypatch.setattr(am, "get_active_window_title", lambda: None)
-    analyzer = WindowAnalyzer(session, user.id, now_fn=FixedStepClock(_utcnow()))
+    analyzer = WindowAnalyzer(user.id, now_fn=FixedStepClock(_utcnow()))
 
-    analyzer.analyze()
-    analyzer.analyze()
+    analyzer.analyze(session)
+    analyzer.analyze(session)
 
     assert _stored_events(session) == []
 
@@ -238,17 +238,17 @@ async def test_collection_loop_polls_until_cancelled(monkeypatch, tmp_path):
         id = "u-loop"
 
     class _RecordingMonitor:
-        def __init__(self, db, user_id):
-            pass
+        def __init__(self, user_id):
+            self.user_id = user_id
 
-        def poll(self):
+        def poll(self, db):
             calls["monitor"] += 1
 
     class _RecordingAnalyzer:
-        def __init__(self, db, user_id):
-            pass
+        def __init__(self, user_id):
+            self.user_id = user_id
 
-        def analyze(self):
+        def analyze(self, db):
             calls["analyzer"] += 1
 
     monkeypatch.setattr(am, "find_default_user", lambda db: _User())

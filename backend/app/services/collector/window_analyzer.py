@@ -12,7 +12,6 @@ helpers return ``None`` and no event is stored.
 
 from __future__ import annotations
 
-import logging
 from datetime import datetime
 from typing import Callable, Optional
 
@@ -22,26 +21,27 @@ from app.repositories.activity import ActivityEventCreate, ActivityRepository
 from app.services.collector.application_monitor import _utcnow
 from app.services.collector import application_monitor as monitor
 
-logger = logging.getLogger(__name__)
-
 
 class WindowAnalyzer:
-    """Records window-title context switches from foreground observations."""
+    """Records window-title context switches from foreground observations.
+
+    Instances hold last-seen state across analyses; the database session is
+    supplied per ``analyze()`` call so one long-lived analyzer can write
+    through short-lived sessions.
+    """
 
     def __init__(
         self,
-        db_session: Session,
         user_id: str,
         *,
         now_fn: Callable[[], datetime] = _utcnow,
     ) -> None:
-        self.session = db_session
         self.user_id = user_id
         self._now = now_fn
         self._last_application: Optional[str] = None
         self._last_title: Optional[str] = None
 
-    def analyze(self) -> None:
+    def analyze(self, db_session: Session) -> None:
         """Capture the current window title; store an event on change."""
         application = monitor.get_active_process_name()
         title = monitor.get_active_window_title()
@@ -56,9 +56,6 @@ class WindowAnalyzer:
             window_title=title,
             timestamp=self._now(),
         )
-        ActivityRepository(self.session).create_event(event)
+        ActivityRepository(db_session).create_event(event)
         self._last_application = application
         self._last_title = title
-        logger.debug(
-            "Recorded window change: app=%s title=%r", application, title
-        )
