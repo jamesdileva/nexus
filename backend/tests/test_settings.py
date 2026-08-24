@@ -96,6 +96,34 @@ class TestSettingsEndpoints:
         assert response.json()["observation_days"] == days
 
 
+class TestReadSideClamp:
+    """GET /settings must never surface observation_days outside 7-30 (rule 4)."""
+
+    @pytest.mark.parametrize(
+        ("stored", "expected"),
+        [(0, 7), (-5, 7), (1, 7), (45, 30), (365, 30)],
+    )
+    def test_get_clamps_out_of_range_observation_days(
+        self, engine, client, stored, expected
+    ) -> None:
+        client.put("/api/v1/settings", json={"observation_days": 14})
+        with Session(engine) as session:
+            user = session.exec(select(User)).first()
+            user.observation_days = stored
+            session.add(user)
+            session.commit()
+
+        response = client.get("/api/v1/settings")
+        assert response.status_code == 200
+        assert response.json()["observation_days"] == expected
+
+    def test_get_keeps_in_range_observation_days(self, client) -> None:
+        client.put("/api/v1/settings", json={"observation_days": 21})
+
+        response = client.get("/api/v1/settings")
+        assert response.json()["observation_days"] == 21
+
+
 class TestObservationWindow:
     def test_status_uses_configured_observation_days(self, client) -> None:
         updated = client.put("/api/v1/settings", json={"observation_days": 7})

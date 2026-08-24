@@ -48,10 +48,17 @@ class SettingsUpdate(BaseModel):
     ai_enabled: Optional[bool] = None
 
 
+def _clamp_observation_days(value: Optional[int]) -> int:
+    """Defensive read-side clamp; stored values may predate write-side validation."""
+    if value is None:
+        return MIN_OBSERVATION_DAYS
+    return max(MIN_OBSERVATION_DAYS, min(MAX_OBSERVATION_DAYS, value))
+
+
 def _user_settings(user: User) -> SettingsData:
     return SettingsData(
         permissions=dict(user.permissions or {}),
-        observation_days=user.observation_days,
+        observation_days=_clamp_observation_days(user.observation_days),
         ai_enabled=user.ai_enabled,
     )
 
