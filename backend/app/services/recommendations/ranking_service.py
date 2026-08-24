@@ -6,7 +6,7 @@ Implements the Impl Guide Section 11.2 formula:
 
 from __future__ import annotations
 
-from typing import Iterable, Optional
+from typing import Callable, Iterable, Optional
 
 from app.db.models import BehaviorProfile
 from app.services.recommendations.templates import RenderedRecommendation
@@ -65,9 +65,18 @@ class RankingService:
         recommendation: RenderedRecommendation,
         profile: Optional[BehaviorProfile],
         feedback_history: Iterable[str],
+        relevance_adjustment: float = 0.0,
     ) -> float:
-        """Composite score in the 0.0-1.0 range, rounded to 3 decimals."""
-        relevance = cls.user_relevance(recommendation.description, profile)
+        """Composite score in the 0.0-1.0 range, rounded to 3 decimals.
+
+        ``relevance_adjustment`` (from RelevanceLearner) shifts the relevance
+        factor before it is clamped back into the 0.0-1.0 range.
+        """
+        relevance = min(
+            max(cls.user_relevance(recommendation.description, profile)
+                + relevance_adjustment, 0.0),
+            1.0,
+        )
         feedback = cls.historical_feedback(feedback_history)
         score = (
             WEIGHT_CONFIDENCE * recommendation.confidence
@@ -83,11 +92,17 @@ class RankingService:
         recommendations: list[RenderedRecommendation],
         profile: Optional[BehaviorProfile],
         feedback_history: Iterable[str],
+        relevance_adjustment: Optional[Callable[[RenderedRecommendation], float]] = None,
     ) -> list[RenderedRecommendation]:
-        """Recommendations ordered by composite score, highest first."""
+        """Recommendations ordered by composite score, highest first.
+
+        ``relevance_adjustment`` maps each draft to its feedback-driven
+        relevance delta (RelevanceLearner weights).
+        """
         history = list(feedback_history)
-        return sorted(
-            recommendations,
-            key=lambda rec: cls.score_recommendation(rec, profile, history),
-            reverse=True,
-        )
+
+        def _key(rec: RenderedRecommendation) -> float:
+            adjustment = relevance_adjustment(rec) if relevance_adjustment else 0.0
+            return cls.score_recommendation(rec, profile, history, adjustment)
+
+        return sorted(recommendations, key=_key, reverse=True)

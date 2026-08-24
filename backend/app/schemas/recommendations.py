@@ -73,3 +73,21 @@ class FeedbackCreatedResponse(BaseModel):
     id: str
     recommendation_id: str
     rating: FeedbackRating
+
+
+class FeedbackEntryRead(BaseModel):
+    """One recorded rating joined with its recommendation context."""
+
+    id: str
+    recommendation_id: str
+    recommendation_title: str
+    category: str
+    rating: FeedbackRating
+    comment: Optional[str] = None
+    created_at: datetime
+
+
+class FeedbackHistoryResponse(BaseModel):
+    """All feedback recorded by the current user, newest first."""
+
+    entries: list[FeedbackEntryRead]

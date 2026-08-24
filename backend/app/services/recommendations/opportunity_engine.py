@@ -8,6 +8,8 @@ recommendations), and persists the survivors.
 
 from __future__ import annotations
 
+from typing import Optional
+
 from sqlmodel import Session, select
 
 from app.db.models import BehaviorProfile, Feedback, Recommendation
@@ -17,6 +19,10 @@ from app.repositories.recommendations import (
     RecommendationRepository,
 )
 from app.services.recommendations.ranking_service import RankingService
+from app.services.recommendations.relevance_learner import (
+    PreferenceWeights,
+    RelevanceLearner,
+)
 from app.services.recommendations.templates import (
     RenderedRecommendation,
     TemplateEngine,
@@ -34,6 +40,7 @@ class OpportunityEngineService:
         self.session = session
         self.engine = TemplateEngine()
         self.ranking = RankingService()
+        self.learner = RelevanceLearner(session)
 
     def generate_recommendations(self, user_id: str) -> list[Recommendation]:
         """Run one generation pass and persist the resulting recommendations."""
@@ -41,8 +48,9 @@ class OpportunityEngineService:
         if profile is None:
             raise NoBehaviorProfileError("No behavior profile has been generated yet")
         history = self._feedback_history(user_id)
+        weights = self.learner.adjust_user_preferences(user_id)
         drafts = self._render_drafts(profile)
-        ranked = self._rank_recommendations(drafts, profile, history)
+        ranked = self._rank_recommendations(drafts, profile, history, weights)
         repository = RecommendationRepository(self.session)
         return [
             repository.create(
@@ -74,9 +82,18 @@ class OpportunityEngineService:
         recs: list[RenderedRecommendation],
         profile: BehaviorProfile,
         feedback_history: list[str],
+        weights: Optional[PreferenceWeights] = None,
     ) -> list[RenderedRecommendation]:
-        """Order drafts by the composite ranking score."""
-        return self.ranking.rank(recs, profile, feedback_history)
+        """Order drafts by the composite ranking score plus feedback relevance."""
+        weights = weights or PreferenceWeights()
+        return self.ranking.rank(
+            recs,
+            profile,
+            feedback_history,
+            relevance_adjustment=lambda draft: weights.adjustment_for(
+                draft.category, draft.friction_type
+            ),
+        )
 
     def _filter_existing(
         self, recs: list[RenderedRecommendation], user_id: str
