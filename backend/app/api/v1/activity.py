@@ -19,6 +19,7 @@ from app.schemas.activity import (
     EventBatchRequest,
     EventBatchResponse,
 )
+from app.services.processing import ProcessingService
 from sqlmodel import Session
 
 router = APIRouter(prefix="/activity", tags=["activity"])
@@ -51,7 +52,7 @@ def activity_today(
     user_id: UserIdDep,
 ) -> ActivityTodayResponse:
     """Today's total tracked time and per-application usage."""
-    summary = ActivityRepository(session).get_today_summary(user_id)
+    summary = ProcessingService(session).get_today_summary(user_id)
     top_apps = [
         AppUsage(app=application, duration_ms=duration_ms)
         for application, duration_ms in sorted(
@@ -71,7 +72,7 @@ def activity_history(
     days: Annotated[int, Query(ge=1, le=90)] = 7,
 ) -> ActivityHistoryResponse:
     """Daily totals and hour-of-day distribution over the last `days` days."""
-    history = ActivityRepository(session).get_history(user_id, days)
+    history = ProcessingService(session).get_history(user_id, days)
     hourly = history["hourly"]
     return ActivityHistoryResponse(
         daily_totals=[
@@ -89,16 +90,13 @@ def app_breakdown(
     days: Annotated[int, Query(ge=1, le=90)] = 7,
 ) -> AppBreakdownResponse:
     """Time share per application over the last `days` days."""
-    rows = ActivityRepository(session).get_app_breakdown(user_id, days)
-    total_ms = sum(row["total_ms"] for row in rows)
+    rows = ProcessingService(session).get_app_breakdown(user_id, days)
     breakdown = [
         AppBreakdownEntry(
             application=row["application"],
-            category=None,
+            category=row["category"],
             total_ms=row["total_ms"],
-            percentage=(
-                round(row["total_ms"] / total_ms * 100, 2) if total_ms > 0 else 0.0
-            ),
+            percentage=row["percentage"],
         )
         for row in rows
     ]
