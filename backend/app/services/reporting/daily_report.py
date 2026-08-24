@@ -9,6 +9,7 @@ from typing import Any, Optional
 from app.db.models import ReportCache
 from app.repositories.activity import ActivityRepository
 from app.services.processing import ProcessingService
+from app.services.reporting.browser_report import BrowserReportService
 from sqlmodel import Session, select
 
 TOP_APPS_LIMIT = 5
@@ -20,12 +21,21 @@ class DailyReportService:
 
     Completed periods are cached in the database (report_cache) and served
     from cache on subsequent calls; the current day is always recomputed.
+    Every report carries a browser section built by BrowserReportService.
     """
 
-    def __init__(self, session: Session, today: Optional[Date] = None) -> None:
+    def __init__(
+        self,
+        session: Session,
+        today: Optional[Date] = None,
+        browser_service: Optional[BrowserReportService] = None,
+    ) -> None:
         self.session = session
         self.repository = ActivityRepository(session)
         self.today = today or datetime.now(timezone.utc).date()
+        self.browser_reports = browser_service or BrowserReportService(
+            session, today=self.today
+        )
 
     def generate_daily_report(self, user_id: str, date: Date) -> dict:
         """Usage summary for a single calendar day (UTC)."""
@@ -39,6 +49,7 @@ class DailyReportService:
             - timedelta(microseconds=1),
             complete=date < self.today,
             extra={"date": date.isoformat()},
+            browser_enrich=lambda uid, s, e: self.browser_reports.summarize_range(uid, s, e),
         )
 
     def generate_weekly_report(self, user_id: str, start_date: Date) -> dict:
@@ -69,6 +80,9 @@ class DailyReportService:
                 "end_date": window_end.isoformat(),
             },
             enrich=_daily_totals,
+            browser_enrich=lambda uid, s, e: self.browser_reports.weekly_section(
+                uid, start_date
+            ),
         )
         return report
 
@@ -82,6 +96,7 @@ class DailyReportService:
         complete: bool,
         extra: dict,
         enrich=None,
+        browser_enrich=None,
     ) -> dict:
         if complete:
             cached = self._load_cached(user_id, kind, period_key)
@@ -93,6 +108,8 @@ class DailyReportService:
         report = {**extra, **summary}
         if enrich is not None:
             report["daily_totals"] = enrich(events)
+        if browser_enrich is not None:
+            report["browser"] = browser_enrich(user_id, start, end)
         if complete:
             self._store(user_id, kind, period_key, report)
         return report

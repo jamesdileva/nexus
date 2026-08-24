@@ -48,6 +48,44 @@ class ReportPeakHour(BaseModel):
     duration_ms: int
 
 
+class BrowserReportDomain(BaseModel):
+    """Browsing time and visit count for one domain within a report."""
+
+    domain: str
+    visits: int
+    duration_ms: int
+
+
+class BrowserSearchCategory(BaseModel):
+    """Number of searches falling in one interest category within a report."""
+
+    category: str
+    count: int
+
+
+class BrowserTrendTotal(BaseModel):
+    """Browsing time for one day of a report window."""
+
+    date: str
+    duration_ms: int
+
+
+class BrowserReportSection(BaseModel):
+    """Browser metadata summary attached to a usage report."""
+
+    total_browsing_ms: int
+    visit_count: int
+    bookmark_count: int
+    top_domains: list[BrowserReportDomain]
+    search_categories: list[BrowserSearchCategory]
+
+
+class BrowserWeeklySection(BrowserReportSection):
+    """Browser summary plus per-day trend for a multi-day report."""
+
+    daily_totals: list[BrowserTrendTotal]
+
+
 class DailyReportResponse(BaseModel):
     """Usage summary for a single calendar day."""
 
@@ -57,6 +95,7 @@ class DailyReportResponse(BaseModel):
     session_count: int
     peak_hours: list[ReportPeakHour]
     app_switches: int
+    browser: Optional[BrowserReportSection] = None
 
 
 class DailyReportTotal(BaseModel):
@@ -77,6 +116,7 @@ class WeeklyReportResponse(BaseModel):
     peak_hours: list[ReportPeakHour]
     app_switches: int
     daily_totals: list[DailyReportTotal]
+    browser: Optional[BrowserWeeklySection] = None
 
 
 def _utc_today() -> Date:

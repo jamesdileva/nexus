@@ -160,6 +160,39 @@ class ActivityRepository(BaseRepository):
             for domain, duration, stamp in self.session.exec(statement).all()
         ]
 
+    def get_browser_events_in_range(
+        self, user_id: str, start: datetime, end: datetime
+    ) -> list[dict]:
+        """Browser metadata rows within [start, end], chronological."""
+        statement = (
+            select(
+                BrowserEvent.domain,
+                BrowserEvent.visit_duration_ms,
+                BrowserEvent.is_bookmark,
+                BrowserEvent.search_query,
+                BrowserEvent.timestamp,
+            )
+            .join(ActivityEvent, ActivityEvent.id == BrowserEvent.activity_event_id)
+            .where(
+                ActivityEvent.user_id == user_id,
+                BrowserEvent.timestamp >= start,
+                BrowserEvent.timestamp <= end,
+            )
+            .order_by(BrowserEvent.timestamp)
+        )
+        return [
+            {
+                "domain": domain,
+                "visit_duration_ms": duration or 0,
+                "is_bookmark": bool(is_bookmark),
+                "search_query": search_query,
+                "timestamp": stamp,
+            }
+            for domain, duration, is_bookmark, search_query, stamp in self.session.exec(
+                statement
+            ).all()
+        ]
+
     def get_app_sequence(
         self, user_id: str, start: datetime, end: datetime
     ) -> list[ActivityEvent]:
