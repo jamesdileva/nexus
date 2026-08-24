@@ -39,6 +39,70 @@ def test_unhandled_exception_returns_structured_500() -> None:
     }
 
 
+ALLOWED_ORIGIN = "http://localhost:5173"
+
+
+def test_allowed_origin_gets_cors_headers() -> None:
+    client = TestClient(app)
+    response = client.get("/health", headers={"Origin": ALLOWED_ORIGIN})
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == ALLOWED_ORIGIN
+    assert response.headers["access-control-allow-credentials"] == "true"
+
+
+def test_unknown_origin_gets_no_cors_headers() -> None:
+    client = TestClient(app)
+    response = client.get("/health", headers={"Origin": "https://evil.example"})
+    assert response.status_code == 200
+    assert "access-control-allow-origin" not in response.headers
+
+
+def test_preflight_allows_used_methods_and_content_type() -> None:
+    client = TestClient(app)
+    response = client.options(
+        "/api/v1/settings",
+        headers={
+            "Origin": ALLOWED_ORIGIN,
+            "Access-Control-Request-Method": "PUT",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == ALLOWED_ORIGIN
+    assert "content-type" in response.headers["access-control-allow-headers"].lower()
+
+
+def test_preflight_rejects_unused_method() -> None:
+    client = TestClient(app)
+    response = client.options(
+        "/health",
+        headers={
+            "Origin": ALLOWED_ORIGIN,
+            "Access-Control-Request-Method": "PATCH",
+        },
+    )
+    assert response.status_code == 400
+    assert "patch" not in response.headers.get(
+        "access-control-allow-methods", ""
+    ).lower()
+
+
+def test_preflight_rejects_unlisted_header() -> None:
+    client = TestClient(app)
+    response = client.options(
+        "/health",
+        headers={
+            "Origin": ALLOWED_ORIGIN,
+            "Access-Control-Request-Method": "PUT",
+            "Access-Control-Request-Headers": "x-custom-token",
+        },
+    )
+    assert response.status_code == 400
+    assert "x-custom-token" not in response.headers.get(
+        "access-control-allow-headers", ""
+    ).lower()
+
+
 def test_unhandled_exception_route_returns_json_500() -> None:
     @app.get("/_test-boom")
     def _boom() -> None:

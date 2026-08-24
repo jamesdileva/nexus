@@ -37,6 +37,8 @@ app = FastAPI(
 )
 
 # Frontend dev server + packaged file:// renderer (Origin: null).
+# Methods/headers are restricted to what the v1 API and its clients use;
+# no wildcard policies.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -45,8 +47,8 @@ app.add_middleware(
         "null",
     ],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
 
 
