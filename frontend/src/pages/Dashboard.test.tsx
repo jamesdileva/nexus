@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Dashboard from './Dashboard';
@@ -11,6 +12,7 @@ import {
   fetchFrictionPoints,
 } from '../api/behavior';
 import { fetchTopDomains } from '../api/browser';
+import { fetchRecommendations } from '../api/recommendations';
 
 vi.mock('../api/activity', async () => {
   const actual =
@@ -54,6 +56,14 @@ vi.mock('../api/browser', async () => {
   return { ...actual, fetchTopDomains: vi.fn() };
 });
 
+vi.mock('../api/recommendations', async () => {
+  const actual =
+    await vi.importActual<typeof import('../api/recommendations')>(
+      '../api/recommendations',
+    );
+  return { ...actual, fetchRecommendations: vi.fn() };
+});
+
 const mockFetch = vi.mocked(fetchTodaySummary);
 const mockReportFetch = vi.mocked(fetchDailyReport);
 const mockOnboarding = vi.mocked(fetchOnboardingStatus);
@@ -61,6 +71,7 @@ const mockSettings = vi.mocked(fetchSettings);
 const mockProfile = vi.mocked(fetchBehaviorProfile);
 const mockFriction = vi.mocked(fetchFrictionPoints);
 const mockBrowserDomains = vi.mocked(fetchTopDomains);
+const mockRecommendations = vi.mocked(fetchRecommendations);
 
 const emptyReport: DailyReport = {
   date: '2024-01-15',
@@ -75,7 +86,11 @@ function renderWithProviders(ui: React.ReactElement) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
 }
 
 beforeEach(() => {
@@ -100,6 +115,10 @@ beforeEach(() => {
   });
   mockFriction.mockResolvedValue({ friction_points: [] });
   mockBrowserDomains.mockResolvedValue({ domains: [] });
+  mockRecommendations.mockResolvedValue({
+    recommendations: [],
+    total_new: 0,
+  });
 });
 
 describe('Dashboard', () => {
@@ -123,9 +142,41 @@ describe('Dashboard', () => {
       await screen.findByText('Recommendation preview'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/observation period completes/i),
+      await screen.findByText(/observation period completes/i),
     ).toBeInTheDocument();
     expect(await screen.findByText('None recorded yet')).toBeInTheDocument();
+  });
+
+  it('previews the latest recommendations with a link to the full list', async () => {
+    mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
+    mockRecommendations.mockResolvedValue({
+      recommendations: [
+        {
+          id: 'rec-1',
+          title: 'Batch your morning checks',
+          description: 'You switch apps 24 times before 10am.',
+          category: 'automation',
+          evidence: ['excessive_switching: 2026-08-20 14:00'],
+          confidence: 0.9,
+          potential_benefit: '~3 hours/month saved',
+          status: 'new',
+          dismissed_reason: null,
+          created_at: '2026-08-24T08:00:00Z',
+          updated_at: '2026-08-24T08:00:00Z',
+        },
+      ],
+      total_new: 1,
+    });
+    renderWithProviders(<Dashboard />);
+
+    expect(
+      await screen.findByRole('list', { name: 'Latest recommendations' }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('recommendation-rec-1')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /view all \(1\)/i })).toHaveAttribute(
+      'href',
+      '/recommendations',
+    );
   });
 
   it('renders the daily report card when activity exists', async () => {

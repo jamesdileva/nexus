@@ -4,6 +4,7 @@ import BrowserIntelligence from '../pages/BrowserIntelligence';
 import Dashboard from '../pages/Dashboard';
 import Insights from '../pages/Insights';
 import Onboarding from '../pages/Onboarding';
+import Recommendations from '../pages/Recommendations';
 import Workflows from '../pages/Workflows';
 
 export default function AppRoutes() {
@@ -14,6 +15,7 @@ export default function AppRoutes() {
       <Route path="/browser" element={<BrowserIntelligence />} />
       <Route path="/insights" element={<Insights />} />
       <Route path="/onboarding" element={<Onboarding />} />
+      <Route path="/recommendations" element={<Recommendations />} />
       <Route path="/workflows" element={<Workflows />} />
     </Routes>
   );

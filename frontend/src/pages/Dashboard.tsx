@@ -1,12 +1,15 @@
 import { formatDurationMs } from '../api/activity';
+import { Link } from 'react-router-dom';
 import { useTodaySummary } from '../hooks/useActivity';
 import { useDailyReport } from '../hooks/useReports';
 import { useBehaviorProfile, useFrictionPoints } from '../hooks/useBehavior';
 import { useTopDomains } from '../hooks/useBrowser';
+import { useRecommendations } from '../hooks/useRecommendations';
 import DailyReportCard from '../components/DailyReportCard';
 import FrictionDashboard from '../components/FrictionDashboard';
 import FrictionHeatmap from '../components/FrictionHeatmap';
 import ObservationProgress from '../components/ObservationProgress';
+import RecommendationCard from '../components/RecommendationCard';
 
 export default function Dashboard() {
   const { data, isLoading, isError } = useTodaySummary();
@@ -14,6 +17,7 @@ export default function Dashboard() {
   const profile = useBehaviorProfile();
   const friction = useFrictionPoints();
   const browserDomains = useTopDomains();
+  const recommendations = useRecommendations();
   const topApp = data?.top_apps[0];
   const totalVisits = browserDomains.data
     ? browserDomains.data.domains.reduce((sum, d) => sum + d.visit_count, 0)
@@ -95,7 +99,36 @@ export default function Dashboard() {
       )}
 
       <h2>Recommendation preview</h2>
-      <p>Recommendations appear here once the observation period completes.</p>
+      {recommendations.isLoading && (
+        <p role="status">Loading recommendations…</p>
+      )}
+      {recommendations.isError && (
+        <p role="alert">Could not load recommendations.</p>
+      )}
+      {recommendations.data &&
+        recommendations.data.recommendations.length === 0 && (
+          <p>Recommendations appear here once the observation period completes.</p>
+        )}
+      {recommendations.data &&
+        recommendations.data.recommendations.length > 0 && (
+          <>
+            <p>
+              <Link to="/recommendations">
+                View all ({recommendations.data.recommendations.length})
+              </Link>
+            </p>
+            <ul
+              aria-label="Latest recommendations"
+              style={{ listStyle: 'none', padding: 0 }}
+            >
+              {recommendations.data.recommendations.slice(0, 3).map((rec) => (
+                <li key={rec.id}>
+                  <RecommendationCard recommendation={rec} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
     </section>
   );
 }

@@ -1,0 +1,97 @@
+import axios from 'axios';
+
+export type RecommendationStatus = 'new' | 'viewed' | 'accepted' | 'dismissed';
+export type FeedbackRating = 'useful' | 'not_useful' | 'ignore';
+
+export const RECOMMENDATION_STATUS_OPTIONS: RecommendationStatus[] = [
+  'new',
+  'viewed',
+  'accepted',
+  'dismissed',
+];
+
+export const FEEDBACK_RATING_OPTIONS: FeedbackRating[] = [
+  'useful',
+  'not_useful',
+  'ignore',
+];
+
+export interface RecommendationData {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  evidence: unknown[];
+  confidence: number;
+  potential_benefit: string;
+  status: RecommendationStatus;
+  dismissed_reason: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RecommendationListData {
+  recommendations: RecommendationData[];
+  total_new: number;
+}
+
+export interface StatusUpdateData {
+  id: string;
+  status: RecommendationStatus;
+}
+
+export interface FeedbackResultData {
+  id: string;
+  recommendation_id: string;
+  rating: FeedbackRating;
+}
+
+export const api = axios.create({
+  baseURL: '/api/v1',
+  timeout: 5000,
+});
+
+function statusParams(status?: RecommendationStatus) {
+  return status ? { params: { status } } : undefined;
+}
+
+export async function fetchRecommendations(
+  status?: RecommendationStatus,
+): Promise<RecommendationListData> {
+  const { data } = await api.get<RecommendationListData>(
+    '/recommendations',
+    statusParams(status),
+  );
+  return data;
+}
+
+export async function fetchRecommendation(
+  id: string,
+): Promise<RecommendationData> {
+  const { data } = await api.get<RecommendationData>(`/recommendations/${id}`);
+  return data;
+}
+
+export async function updateRecommendationStatus(
+  id: string,
+  status: RecommendationStatus,
+): Promise<StatusUpdateData> {
+  const { data } = await api.put<StatusUpdateData>(
+    `/recommendations/${id}/status`,
+    { status },
+  );
+  return data;
+}
+
+export async function submitFeedback(
+  recommendationId: string,
+  rating: FeedbackRating,
+  comment?: string,
+): Promise<FeedbackResultData> {
+  const { data } = await api.post<FeedbackResultData>('/feedback/', {
+    recommendation_id: recommendationId,
+    rating,
+    comment: comment ? comment : undefined,
+  });
+  return data;
+}

@@ -3,6 +3,7 @@ import { BrowserRouter, Link } from 'react-router-dom';
 import { ActivityProvider } from './contexts/ActivityContext';
 import { BehaviorProvider } from './contexts/BehaviorContext';
 import { BrowserProvider } from './contexts/BrowserContext';
+import { RecommendationProvider } from './contexts/RecommendationContext';
 import AppRoutes from './routes';
 
 const queryClient = new QueryClient({
@@ -20,22 +21,26 @@ function App() {
       <BrowserProvider>
         <BehaviorProvider>
           <ActivityProvider>
-            <BrowserRouter>
-              <nav>
-                <Link to="/">Dashboard</Link>
-                {' | '}
-                <Link to="/activity">Activity</Link>
-                {' | '}
-                <Link to="/browser">Browser</Link>
-                {' | '}
-                <Link to="/insights">Insights</Link>
-                {' | '}
-                <Link to="/workflows">Workflows</Link>
-                {' | '}
-                <Link to="/onboarding">Onboarding</Link>
-              </nav>
-              <AppRoutes />
-            </BrowserRouter>
+            <RecommendationProvider>
+              <BrowserRouter>
+                <nav>
+                  <Link to="/">Dashboard</Link>
+                  {' | '}
+                  <Link to="/activity">Activity</Link>
+                  {' | '}
+                  <Link to="/browser">Browser</Link>
+                  {' | '}
+                  <Link to="/insights">Insights</Link>
+                  {' | '}
+                  <Link to="/recommendations">Recommendations</Link>
+                  {' | '}
+                  <Link to="/workflows">Workflows</Link>
+                  {' | '}
+                  <Link to="/onboarding">Onboarding</Link>
+                </nav>
+                <AppRoutes />
+              </BrowserRouter>
+            </RecommendationProvider>
           </ActivityProvider>
         </BehaviorProvider>
       </BrowserProvider>
