@@ -5,6 +5,34 @@ export interface ReportPeakHour {
   duration_ms: number;
 }
 
+export interface BrowserReportDomain {
+  domain: string;
+  visits: number;
+  duration_ms: number;
+}
+
+export interface BrowserSearchCategory {
+  category: string;
+  count: number;
+}
+
+export interface BrowserTrendTotal {
+  date: string;
+  duration_ms: number;
+}
+
+export interface BrowserReportSection {
+  total_browsing_ms: number;
+  visit_count: number;
+  bookmark_count: number;
+  top_domains: BrowserReportDomain[];
+  search_categories: BrowserSearchCategory[];
+}
+
+export interface BrowserWeeklySection extends BrowserReportSection {
+  daily_totals: BrowserTrendTotal[];
+}
+
 export interface DailyReport {
   date: string;
   total_duration_ms: number;
@@ -12,6 +40,7 @@ export interface DailyReport {
   session_count: number;
   peak_hours: ReportPeakHour[];
   app_switches: number;
+  browser?: BrowserReportSection | null;
 }
 
 export interface WeeklyReport {
@@ -23,6 +52,7 @@ export interface WeeklyReport {
   peak_hours: ReportPeakHour[];
   app_switches: number;
   daily_totals: DailyTotal[];
+  browser?: BrowserWeeklySection | null;
 }
 
 export async function fetchDailyReport(date?: string): Promise<DailyReport> {
