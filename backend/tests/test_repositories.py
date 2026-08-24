@@ -210,6 +210,108 @@ class TestBehaviorRepository:
         remaining = repo.get_workflows("u-1")
         assert [w.id for w in remaining] == ["fresh"]
 
+    def test_upsert_workflow_inserts_new_pattern(self, session, user):
+        repo = BehaviorRepository(session)
+        pattern = WorkflowPattern(
+            id="w-1",
+            name="code -> chrome",
+            sequence=["code.exe", "chrome.exe"],
+            user_id="u-1",
+            frequency=5,
+        )
+
+        saved = repo.upsert_workflow(pattern)
+
+        assert saved.id == "w-1"
+        workflows = repo.get_workflows("u-1")
+        assert [w.id for w in workflows] == ["w-1"]
+
+    def test_upsert_workflow_updates_existing_by_name(self, session, user):
+        repo = BehaviorRepository(session)
+        first = WorkflowPattern(
+            id="w-1",
+            name="code -> chrome",
+            sequence=["code.exe", "chrome.exe"],
+            user_id="u-1",
+            frequency=5,
+            confidence=0.4,
+            first_seen=_utcnow() - timedelta(days=3),
+            last_seen=_utcnow() - timedelta(days=1),
+        )
+        repo.upsert_workflow(first)
+
+        updated = repo.upsert_workflow(
+            WorkflowPattern(
+                id="w-2",
+                name="code -> chrome",
+                sequence=["code.exe", "chrome.exe"],
+                user_id="u-1",
+                frequency=9,
+                confidence=0.8,
+                first_seen=_utcnow(),
+                last_seen=_utcnow(),
+            )
+        )
+
+        workflows = repo.get_workflows("u-1")
+        assert len(workflows) == 1
+        row = workflows[0]
+        assert row.id == "w-1"  # original row reused, no duplicate
+        assert row.frequency == 9
+        assert row.confidence == 0.8
+        assert updated.id == "w-1"
+
+    def test_upsert_workflow_keeps_earliest_first_and_latest_last_seen(self, session, user):
+        repo = BehaviorRepository(session)
+        earliest = _utcnow() - timedelta(days=5)
+        latest = _utcnow()
+        repo.upsert_workflow(
+            WorkflowPattern(
+                id="w-1",
+                name="a -> b",
+                sequence=["a.exe", "b.exe"],
+                user_id="u-1",
+                first_seen=earliest,
+                last_seen=latest - timedelta(days=1),
+            )
+        )
+
+        row = repo.upsert_workflow(
+            WorkflowPattern(
+                id="w-2",
+                name="a -> b",
+                sequence=["a.exe", "b.exe"],
+                user_id="u-1",
+                first_seen=latest - timedelta(days=2),
+                last_seen=latest,
+            )
+        )
+
+        assert row.first_seen == earliest
+        assert row.last_seen == latest
+
+    def test_purge_workflows_not_in_removes_only_undetected_for_user(self, session, user):
+        other = User(id="u-2", name="Other")
+        session.add(other)
+        session.commit()
+        repo = BehaviorRepository(session)
+        repo.save_workflow(WorkflowPattern(id="keep", name="kept", sequence=[], user_id="u-1"))
+        repo.save_workflow(WorkflowPattern(id="drop", name="gone", sequence=[], user_id="u-1"))
+        repo.save_workflow(WorkflowPattern(id="other-users", name="gone", sequence=[], user_id="u-2"))
+
+        repo.purge_workflows_not_in("u-1", {"kept"})
+
+        assert [w.id for w in repo.get_workflows("u-1")] == ["keep"]
+        assert [w.id for w in repo.get_workflows("u-2")] == ["other-users"]
+
+    def test_purge_workflows_not_in_empty_set_clears_user(self, session, user):
+        repo = BehaviorRepository(session)
+        repo.save_workflow(WorkflowPattern(id="only", name="any", sequence=[], user_id="u-1"))
+
+        repo.purge_workflows_not_in("u-1", set())
+
+        assert repo.get_workflows("u-1") == []
+
 
 class TestRecommendationRepository:
     def _create_rec(self, repo, user_id: str, title: str) -> Recommendation:

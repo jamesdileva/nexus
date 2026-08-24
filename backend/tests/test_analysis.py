@@ -9,7 +9,7 @@ from sqlmodel import Session
 
 from app.api.v1.onboarding import find_default_user
 from app.db.connection import get_session
-from app.db.models import ActivityEvent, User
+from app.db.models import ActivityEvent, User, WorkflowPattern
 from app.main import app
 from app.repositories.activity import ActivityEventCreate, ActivityRepository
 from app.repositories.behavior import BehaviorRepository
@@ -258,6 +258,64 @@ class TestBuildProfile:
         assert profile.interests == []
         assert profile.pain_points == []
         assert profile.friction_score == 0.0
+
+    def _workflow_events(self, user_id: str) -> list[ActivityEventCreate]:
+        """Five sessions (each split by a >30-min gap) of code.exe -> chrome.exe."""
+        base = ANCHOR.replace(hour=6)
+        payloads = []
+        for session_index in range(5):
+            start = base + timedelta(hours=2 * session_index)
+            payloads.append(
+                {
+                    "user_id": user_id,
+                    "event_type": "app_focus",
+                    "application": "code.exe",
+                    "duration_ms": 60000,
+                    "timestamp": start,
+                }
+            )
+            payloads.append(
+                {
+                    "user_id": user_id,
+                    "event_type": "app_focus",
+                    "application": "chrome.exe",
+                    "duration_ms": 60000,
+                    "timestamp": start + timedelta(minutes=1),
+                }
+            )
+        return [ActivityEventCreate(**payload) for payload in payloads]
+
+    def test_rebuild_upserts_workflows_without_duplicates(self, seeded_user, session):
+        ActivityRepository(session).bulk_create(self._workflow_events("u-1"))
+
+        first = BehaviorEngineService(session).build_profile("u-1")
+
+        workflows = BehaviorRepository(session).get_workflows("u-1")
+        assert [w.name for w in workflows] == ["code.exe -> chrome.exe"]
+        saved_id = workflows[0].id
+        assert first.workflows == [saved_id]
+
+    def test_rebuild_purges_stale_and_reuses_detected_row_ids(self, seeded_user, session):
+        BehaviorRepository(session).save_workflow(
+            WorkflowPattern(
+                id="stale-wf",
+                name="old.exe -> gone.exe",
+                sequence=["old.exe", "gone.exe"],
+                user_id="u-1",
+            )
+        )
+        ActivityRepository(session).bulk_create(self._workflow_events("u-1"))
+
+        BehaviorEngineService(session).build_profile("u-1")
+        repo = BehaviorRepository(session)
+        after_first = {w.name: w.id for w in repo.get_workflows("u-1")}
+        assert "old.exe -> gone.exe" not in after_first
+
+        # Second rebuild: same evidence, so the row must be reused, not duplicated.
+        BehaviorEngineService(session).build_profile("u-1")
+        workflows = repo.get_workflows("u-1")
+        assert len(workflows) == 1
+        assert workflows[0].id == after_first["code.exe -> chrome.exe"]
 
 
 class TestPatternDetectorBasics:

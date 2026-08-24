@@ -106,9 +106,17 @@ class BehaviorEngineService:
     def _detect_workflows(
         self, user_id: str, events: list[ActivityEvent]
     ) -> list[WorkflowPattern]:
-        """Detect repeated app sequences and persist each pattern."""
+        """Detect repeated app sequences and persist each pattern.
+
+        Rebuilds upsert by (user_id, name) and purge patterns that no
+        longer appear in the current observation window.
+        """
         detected = self.pattern_detector.detect_workflows(events, user_id=user_id)
-        return [self.behavior_repository.save_workflow(pattern) for pattern in detected]
+        saved = [self.behavior_repository.upsert_workflow(pattern) for pattern in detected]
+        self.behavior_repository.purge_workflows_not_in(
+            user_id, {workflow.name for workflow in saved}
+        )
+        return saved
 
     def _detect_friction(
         self, events: list[ActivityEvent], now: Optional[datetime] = None
