@@ -10,10 +10,15 @@ from app.api.v1.onboarding import current_user_id
 from app.db.connection import get_session
 from app.repositories.recommendations import RecommendationRepository
 from app.schemas.recommendations import (
+    GenerateRecommendationsResponse,
     RecommendationListResponse,
     RecommendationRead,
     StatusUpdateRequest,
     StatusUpdateResponse,
+)
+from app.services.recommendations.opportunity_engine import (
+    NoBehaviorProfileError,
+    OpportunityEngineService,
 )
 from sqlmodel import Session
 
@@ -37,6 +42,18 @@ def list_recommendations(
         recommendations=recommendations,
         total_new=repository.get_new_count(user_id),
     )
+
+
+@router.post("/generate", response_model=GenerateRecommendationsResponse)
+def generate_recommendations(
+    session: SessionDep, user_id: UserIdDep
+) -> GenerateRecommendationsResponse:
+    """Dev/admin trigger: one template-based generation pass."""
+    try:
+        created = OpportunityEngineService(session).generate_recommendations(user_id)
+    except NoBehaviorProfileError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return GenerateRecommendationsResponse(generated=len(created), recommendations=created)
 
 
 @router.get("/{recommendation_id}", response_model=RecommendationRead)

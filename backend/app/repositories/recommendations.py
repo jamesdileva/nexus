@@ -75,6 +75,20 @@ class RecommendationRepository(BaseRepository):
         self.session.refresh(rec)
         return rec
 
+    def get_by_title(self, user_id: str, title: str) -> list[Recommendation]:
+        """All stored recommendations sharing a title, any status."""
+        statement = (
+            select(Recommendation)
+            .where(Recommendation.user_id == user_id, Recommendation.title == title)
+            .order_by(Recommendation.created_at.desc())
+        )
+        return list(self.session.exec(statement).all())
+
+    def existing_titles(self, user_id: str) -> set[str]:
+        """Titles of every recommendation already stored for the user."""
+        statement = select(Recommendation).where(Recommendation.user_id == user_id)
+        return {rec.title for rec in self.session.exec(statement).all()}
+
     def get_new_count(self, user_id: str) -> int:
         """Number of recommendations still marked "new"."""
         statement = (

@@ -1,0 +1,42 @@
+[
+  {
+    "name": "Context Switch Minimizer",
+    "friction_type": "excessive_switching",
+    "title_template": "Batch tasks with a Context Switch Minimizer",
+    "description_template": "Observed {count} app switches within one hour (threshold {threshold}). Batching similar tasks into dedicated blocks would cut this fragmentation.",
+    "category": "workflow_improvement",
+    "default_confidence": 0.8,
+    "benefit_estimate_template": "Reduce ~3 hrs/week lost to context switching",
+    "benefit_hours_per_month": 12.0
+  },
+  {
+    "name": "Daily Startup Automator",
+    "friction_type": "repeated_actions",
+    "title_template": "Build a Daily Startup Automator",
+    "description_template": "Repeated sequence detected ({context}; threshold {threshold}). An automator restoring your workspace in one click would remove this repetition.",
+    "category": "app_idea",
+    "default_confidence": 0.9,
+    "benefit_estimate_template": "Save ~5 hrs/month on manual startup routines",
+    "benefit_hours_per_month": 5.0
+  },
+  {
+    "name": "Workflow Automation",
+    "friction_type": "manual_process",
+    "title_template": "Automate this manual startup routine",
+    "description_template": "{context}. Scripting or scheduling this setup removes the daily manual steps.",
+    "category": "automation",
+    "default_confidence": 0.75,
+    "benefit_estimate_template": "Eliminate ~15 min/day of manual steps",
+    "benefit_hours_per_month": 7.5
+  },
+  {
+    "name": "Tab Manager",
+    "friction_type": "abandoned_tabs",
+    "title_template": "Triage stale tabs with a Tab Manager",
+    "description_template": "{context}. A tab manager that surfaces stale tabs weekly reduces visual clutter and improves focus.",
+    "category": "app_idea",
+    "default_confidence": 0.6,
+    "benefit_estimate_template": "Reduce visual clutter, improve focus",
+    "benefit_hours_per_month": 2.0
+  }
+]

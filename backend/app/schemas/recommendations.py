@@ -36,6 +36,13 @@ class RecommendationListResponse(BaseModel):
     total_new: int
 
 
+class GenerateRecommendationsResponse(BaseModel):
+    """Result of one recommendation-generation pass."""
+
+    generated: int
+    recommendations: list[RecommendationRead]
+
+
 class StatusUpdateRequest(BaseModel):
     """Status transition for a recommendation."""
 
