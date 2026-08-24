@@ -9,10 +9,36 @@ from typing import Optional
 from app.db.models import ActivityEvent
 
 SWITCHES_PER_HOUR_THRESHOLD = 10
+SWITCHES_HIGH_SEVERITY_THRESHOLD = 20
+SWITCHES_LOW_SEVERITY_FLOOR = 5
 REPEATED_SEQUENCE_DAILY_THRESHOLD = 5
 MANUAL_PROCESS_MORNING_DAYS = 3
 ABANDONED_TAB_HOURS = 48
 ABANDONED_TAB_HIGH_COUNT = 5
+
+# Severity weights used to aggregate friction signals into one score.
+FRICTION_WEIGHTS = {"low": 0.05, "medium": 0.15, "high": 0.35}
+
+# Each hint links a signal type to an opportunity template
+# (Implementation Guide Section 11.1).
+RECOMMENDATION_HINTS = {
+    "excessive_switching": (
+        "Batch similar tasks into dedicated blocks "
+        "(opportunity template: Context Switch Minimizer)"
+    ),
+    "repeated_actions": (
+        "Automate this repeated app sequence "
+        "(opportunity template: Daily Startup Automator)"
+    ),
+    "manual_process": (
+        "Script or schedule this manual setup routine "
+        "(opportunity template: Workflow Automation)"
+    ),
+    "abandoned_tabs": (
+        "Review and close stale tabs weekly "
+        "(opportunity template: Tab Manager)"
+    ),
+}
 
 
 def _utcnow() -> datetime:
@@ -39,10 +65,10 @@ class FrictionDetector:
         """Return all friction signals found in the given events."""
         ordered = sorted(events, key=lambda event: event.timestamp)
         moment = now or _utcnow()
-        signals = self._detect_excessive_switching(ordered)
-        signals += self._detect_repeated_actions(ordered)
-        signals += self._detect_manual_process(ordered)
-        signals += self._detect_abandoned_tabs(ordered, moment)
+        signals = self.detect_excessive_switching(ordered)
+        signals += self.detect_repeated_actions(ordered)
+        signals += self.detect_manual_processes(ordered)
+        signals += self.detect_abandoned_tabs(ordered, moment)
         return signals
 
     @staticmethod
@@ -56,6 +82,7 @@ class FrictionDetector:
             "count": count,
             "context": context,
             "threshold": threshold,
+            "recommendation_hint": RECOMMENDATION_HINTS.get(kind, ""),
         }
 
     @staticmethod
@@ -63,7 +90,24 @@ class FrictionDetector:
         """High once a signal doubles its threshold; otherwise medium."""
         return "high" if count >= threshold * 2 else "medium"
 
-    def _detect_excessive_switching(
+    @staticmethod
+    def switching_severity(switches: float) -> str:
+        """Band switches-per-hour into low (5-10), medium (11-20), high (>20)."""
+        if switches > SWITCHES_HIGH_SEVERITY_THRESHOLD:
+            return "high"
+        if switches > SWITCHES_PER_HOUR_THRESHOLD:
+            return "medium"
+        return "low"
+
+    @staticmethod
+    def calculate_friction_score(signals: list[dict]) -> float:
+        """Weighted sum of signal severities, capped to the 0.0-1.0 range."""
+        score = sum(
+            FRICTION_WEIGHTS.get(signal.get("severity"), 0.0) for signal in signals
+        )
+        return round(min(score, 1.0), 2)
+
+    def detect_excessive_switching(
         self, ordered: list[ActivityEvent]
     ) -> list[dict]:
         """Flag hours with more app switches than the threshold allows."""
@@ -83,12 +127,12 @@ class FrictionDetector:
                         switches,
                         SWITCHES_PER_HOUR_THRESHOLD,
                         f"{switches} app switches during {day.isoformat()} {hour:02d}:00",
-                        self._severity(switches, SWITCHES_PER_HOUR_THRESHOLD),
+                        self.switching_severity(switches),
                     )
                 )
         return signals
 
-    def _detect_repeated_actions(self, ordered: list[ActivityEvent]) -> list[dict]:
+    def detect_repeated_actions(self, ordered: list[ActivityEvent]) -> list[dict]:
         """Flag same-day app pairs that repeat beyond the threshold."""
         by_day: dict[date, Counter] = defaultdict(Counter)
         for previous, current in zip(ordered, ordered[1:]):
@@ -114,7 +158,7 @@ class FrictionDetector:
                     )
         return signals
 
-    def _detect_manual_process(self, ordered: list[ActivityEvent]) -> list[dict]:
+    def detect_manual_processes(self, ordered: list[ActivityEvent]) -> list[dict]:
         """Flag apps opened before noon on several distinct mornings."""
         mornings: dict[str, set[date]] = defaultdict(set)
         seen_per_day: dict[date, set[str]] = defaultdict(set)
@@ -144,10 +188,14 @@ class FrictionDetector:
             )
         ]
 
-    def _detect_abandoned_tabs(
+    def detect_abandoned_tabs(
         self, ordered: list[ActivityEvent], now: datetime
     ) -> list[dict]:
-        """Flag single-visit URLs not touched for over ABANDONED_TAB_HOURS."""
+        """Flag single-visit URLs not touched for over ABANDONED_TAB_HOURS.
+
+        Stub pending the browser intelligence phase; works from recorded
+        browser_visit events only.
+        """
         visits: dict[str, list[datetime]] = defaultdict(list)
         for event in ordered:
             if event.event_type == "browser_visit" and event.url:

@@ -20,9 +20,6 @@ from app.services.analysis.pattern_detector import PatternDetector
 OBSERVATION_WINDOW_DAYS = 30
 CATEGORIES_PATH = Path(__file__).resolve().parents[2] / "data" / "app_categories.json"
 
-# Severity weights used to aggregate friction signals into one score.
-FRICTION_WEIGHTS = {"low": 0.05, "medium": 0.15, "high": 0.35}
-
 
 def _utcnow() -> datetime:
     """Current UTC time as a naive datetime."""
@@ -127,8 +124,4 @@ class BehaviorEngineService:
     @staticmethod
     def _calculate_friction_score(pain_points: list[dict]) -> float:
         """Weighted sum of signal severities, capped to the 0.0-1.0 range."""
-        score = sum(
-            FRICTION_WEIGHTS.get(point.get("severity"), 0.0)
-            for point in pain_points
-        )
-        return round(min(score, 1.0), 2)
+        return FrictionDetector().calculate_friction_score(pain_points)

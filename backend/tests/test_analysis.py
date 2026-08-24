@@ -114,6 +114,99 @@ class TestExcessiveSwitching:
         assert FrictionDetector().detect(events) == []
 
 
+class TestSwitchingSeverityBands:
+    def test_high_above_twenty_switches(self):
+        assert FrictionDetector().switching_severity(21) == "high"
+        assert FrictionDetector().switching_severity(30) == "high"
+
+    def test_medium_between_ten_and_twenty(self):
+        assert FrictionDetector().switching_severity(11) == "medium"
+        assert FrictionDetector().switching_severity(20) == "medium"
+
+    def test_low_between_five_and_ten(self):
+        assert FrictionDetector().switching_severity(5) == "low"
+        assert FrictionDetector().switching_severity(10) == "low"
+
+    def test_detected_hour_uses_band_severity(self):
+        events = _alternating("code.exe", "chrome.exe", 24, ANCHOR.replace(hour=9), 2)
+        signals = [
+            s
+            for s in FrictionDetector().detect(events)
+            if s["type"] == "excessive_switching"
+        ]
+        assert signals[0]["count"] == 23
+        assert signals[0]["severity"] == "high"
+
+
+class TestRecommendationHints:
+    def test_every_signal_has_non_empty_recommendation_hint(self):
+        events = _alternating("code.exe", "chrome.exe", 14, ANCHOR.replace(hour=9), 4)
+        signals = FrictionDetector().detect(events)
+        assert signals
+        for signal in signals:
+            assert signal["recommendation_hint"]
+
+    def test_switching_hint_links_context_switch_minimizer_template(self):
+        events = _alternating("code.exe", "chrome.exe", 14, ANCHOR.replace(hour=9), 4)
+        signals = [s for s in FrictionDetector().detect(events) if s["type"] == "excessive_switching"]
+        assert "Context Switch Minimizer" in signals[0]["recommendation_hint"]
+
+    def test_repeated_actions_hint_links_startup_automator_template(self):
+        events = _alternating("chrome.exe", "slack.exe", 12, ANCHOR.replace(hour=10), 5)
+        signals = [s for s in FrictionDetector().detect(events) if s["type"] == "repeated_actions"]
+        assert "Daily Startup Automator" in signals[0]["recommendation_hint"]
+
+    def test_manual_process_hint_links_workflow_automation_template(self):
+        events = []
+        for day_offset in range(3):
+            morning = ANCHOR.replace(hour=8) - timedelta(days=day_offset)
+            events.append(_evt("outlook.exe", timestamp=morning))
+        signals = [s for s in FrictionDetector().detect(events) if s["type"] == "manual_process"]
+        assert "Workflow Automation" in signals[0]["recommendation_hint"]
+
+    def test_abandoned_tabs_hint_links_tab_manager_template(self):
+        stale_visit = _evt(
+            "chrome.exe",
+            timestamp=ANCHOR - timedelta(hours=72),
+            event_type="browser_visit",
+            url="https://old.example.com/article",
+        )
+        signals = [s for s in FrictionDetector().detect([stale_visit], now=ANCHOR) if s["type"] == "abandoned_tabs"]
+        assert "Tab Manager" in signals[0]["recommendation_hint"]
+
+    def test_profile_pain_points_carry_hints(self, session):
+        events = _alternating("code.exe", "chrome.exe", 14, ANCHOR.replace(hour=9), 4)
+        pain_points = BehaviorEngineService(session)._detect_friction(events)
+        assert pain_points
+        assert all("recommendation_hint" in point for point in pain_points)
+
+
+class TestDetectorFrictionScore:
+    def test_empty_signals_score_zero(self):
+        assert FrictionDetector().calculate_friction_score([]) == 0.0
+
+    def test_weighted_sum_matches_engine_aggregation(self):
+        pain_points = [{"severity": "medium"}, {"severity": "medium"}, {"severity": "high"}]
+        assert (
+            FrictionDetector().calculate_friction_score(pain_points)
+            == BehaviorEngineService._calculate_friction_score(pain_points)
+            == 0.65
+        )
+
+
+class TestPublicDetectorMethods:
+    def test_each_signal_type_detectable_independently(self):
+        detector = FrictionDetector()
+        ordered = sorted(
+            _alternating("code.exe", "chrome.exe", 14, ANCHOR.replace(hour=9), 4),
+            key=lambda event: event.timestamp,
+        )
+        assert len(detector.detect_excessive_switching(ordered)) == 1
+        assert detector.detect_repeated_actions([]) == []
+        assert detector.detect_manual_processes([]) == []
+        assert detector.detect_abandoned_tabs([], now=ANCHOR) == []
+
+
 class TestRepeatedActions:
     def test_flags_pair_repeated_six_times(self):
         events = _alternating("chrome.exe", "slack.exe", 12, ANCHOR.replace(hour=10), 5)
