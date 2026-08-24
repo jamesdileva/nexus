@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Link } from 'react-router-dom';
 import { ActivityProvider } from './contexts/ActivityContext';
+import { BehaviorProvider } from './contexts/BehaviorContext';
 import AppRoutes from './routes';
 
 const queryClient = new QueryClient({
@@ -15,16 +16,20 @@ const queryClient = new QueryClient({
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ActivityProvider>
-        <BrowserRouter>
-          <nav>
-            <Link to="/">Dashboard</Link>
-            {' | '}
-            <Link to="/activity">Activity</Link>
-          </nav>
-          <AppRoutes />
-        </BrowserRouter>
-      </ActivityProvider>
+      <BehaviorProvider>
+        <ActivityProvider>
+          <BrowserRouter>
+            <nav>
+              <Link to="/">Dashboard</Link>
+              {' | '}
+              <Link to="/activity">Activity</Link>
+              {' | '}
+              <Link to="/insights">Insights</Link>
+            </nav>
+            <AppRoutes />
+          </BrowserRouter>
+        </ActivityProvider>
+      </BehaviorProvider>
     </QueryClientProvider>
   );
 }
