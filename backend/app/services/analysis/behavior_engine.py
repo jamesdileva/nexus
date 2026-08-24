@@ -16,6 +16,9 @@ from app.repositories.activity import ActivityRepository
 from app.repositories.behavior import BehaviorRepository
 from app.services.analysis.friction_detector import FrictionDetector
 from app.services.analysis.pattern_detector import PatternDetector
+from app.services.scheduling.recommendation_scheduler import (
+    maybe_generate_recommendations,
+)
 
 OBSERVATION_WINDOW_DAYS = 30
 CATEGORIES_PATH = Path(__file__).resolve().parents[2] / "data" / "app_categories.json"
@@ -98,7 +101,11 @@ class BehaviorEngineService:
                 "interest_confidence": interest_confidence,
             },
         )
-        return self.behavior_repository.save_profile(profile)
+        saved = self.behavior_repository.save_profile(profile)
+        # Sprint 23: profile build completion triggers recommendation
+        # generation (gated on the observation period; never raises).
+        maybe_generate_recommendations(self.session, user_id)
+        return saved
 
     def _observation_window(
         self, user_id: str, now: datetime

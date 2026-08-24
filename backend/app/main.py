@@ -14,19 +14,22 @@ from fastapi.responses import JSONResponse
 from app.api.v1 import api_router
 from app.db import connection
 from app.services.collector.application_monitor import run_collection_loop
+from app.services.scheduling.recommendation_scheduler import RecommendationScheduler
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Initialize local storage and start background activity collection."""
+    """Initialize local storage and start background collection + scheduling."""
     connection.init_db()
     collector = asyncio.create_task(run_collection_loop())
+    scheduler_task = asyncio.create_task(RecommendationScheduler().schedule_daily())
     yield
-    collector.cancel()
-    try:
-        await collector
-    except asyncio.CancelledError:
-        pass
+    for task in (collector, scheduler_task):
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(
