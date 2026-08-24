@@ -52,4 +52,35 @@ describe('InsightCard', () => {
       'automation',
     );
   });
+
+  it('shows the confidence percentage when present', () => {
+    render(<InsightCard insight={{ ...insight, confidence: 0.72 }} />);
+    expect(screen.getByTestId('insight-confidence')).toHaveTextContent(
+      'Confidence: 72%',
+    );
+  });
+
+  it('omits confidence for legacy insights without one', () => {
+    render(<InsightCard insight={insight} />);
+    expect(screen.queryByTestId('insight-confidence')).not.toBeInTheDocument();
+  });
+
+  it('omits confidence when it is zero', () => {
+    render(<InsightCard insight={{ ...insight, confidence: 0 }} />);
+    expect(screen.queryByTestId('insight-confidence')).not.toBeInTheDocument();
+  });
+
+  it('marks predictive insights with a Predicted badge', () => {
+    render(<InsightCard insight={{ ...insight, predictive: true }} />);
+    expect(screen.getByTestId('insight-predictive-ins-1')).toHaveTextContent(
+      'Predicted',
+    );
+  });
+
+  it('does not mark historical insights as predicted', () => {
+    render(<InsightCard insight={{ ...insight, predictive: false }} />);
+    expect(
+      screen.queryByTestId('insight-predictive-ins-1'),
+    ).not.toBeInTheDocument();
+  });
 });

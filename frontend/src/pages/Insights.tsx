@@ -1,13 +1,31 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import FrictionPoint from '../components/FrictionPoint';
+import InsightCard from '../components/InsightCard';
 import InterestTag from '../components/InterestTag';
+import KnowledgeGraphPreview from '../components/KnowledgeGraphPreview';
 import { useBehaviorContext } from '../contexts/BehaviorContext';
 import { useBehaviorProfile, useFrictionPoints, useWorkflows } from '../hooks/useBehavior';
+import {
+  useGeneratePredictions,
+  useInsights,
+  usePredictiveInsights,
+} from '../hooks/useInsights';
+
+type InsightsTab = 'historical' | 'predictive';
+
+const TABS: ReadonlyArray<{ id: InsightsTab; label: string }> = [
+  { id: 'historical', label: 'Historical insights' },
+  { id: 'predictive', label: 'Predictive insights' },
+];
 
 export default function Insights() {
   const profile = useBehaviorProfile();
   const friction = useFrictionPoints();
   const workflows = useWorkflows();
+  const history = useInsights();
+  const predictions = usePredictiveInsights();
+  const generate = useGeneratePredictions();
+  const [tab, setTab] = useState<InsightsTab>('historical');
   const { setProfile } = useBehaviorContext();
 
   useEffect(() => {
@@ -94,6 +112,106 @@ export default function Insights() {
           )}
         </>
       )}
+
+      <h2>Generated insights</h2>
+      <div role="tablist" aria-label="Generated insight views">
+        {TABS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls={`panel-${id}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'historical' ? (
+        <div
+          role="tabpanel"
+          id="panel-historical"
+          aria-labelledby="tab-historical"
+          data-testid="panel-historical"
+        >
+          {history.isLoading && (
+            <p data-testid="history-loading">Loading stored insights…</p>
+          )}
+          {history.isError && (
+            <p data-testid="history-error">
+              Could not load historical insights. Is the backend running on
+              127.0.0.1:8000?
+            </p>
+          )}
+          {history.data &&
+            (history.data.insights.length === 0 ? (
+              <p>No historical insights stored yet.</p>
+            ) : (
+              <ul aria-label="Historical insights" style={{ listStyle: 'none', padding: 0 }}>
+                {history.data.insights.map((insight) => (
+                  <li key={insight.id}>
+                    <InsightCard insight={insight} />
+                  </li>
+                ))}
+              </ul>
+            ))}
+        </div>
+      ) : (
+        <div
+          role="tabpanel"
+          id="panel-predictive"
+          aria-labelledby="tab-predictive"
+          data-testid="panel-predictive"
+        >
+          <button
+            type="button"
+            data-testid="generate-predictions"
+            disabled={generate.isPending}
+            onClick={() => generate.mutate()}
+          >
+            Generate predictions
+          </button>
+          {generate.isPending && (
+            <p data-testid="generate-pending">Analyzing temporal patterns…</p>
+          )}
+          {generate.isError && (
+            <p data-testid="generate-error">Prediction generation failed.</p>
+          )}
+          {generate.isSuccess && generate.data.generated > 0 && (
+            <p data-testid="generate-result">
+              Generated {generate.data.generated} prediction
+              {generate.data.generated === 1 ? '' : 's'}.
+            </p>
+          )}
+          {predictions.isLoading && (
+            <p data-testid="predictions-loading">Loading predictions…</p>
+          )}
+          {predictions.isError && (
+            <p data-testid="predictions-error">
+              Could not load predictive insights. Is the backend running on
+              127.0.0.1:8000?
+            </p>
+          )}
+          {predictions.data &&
+            (predictions.data.insights.length === 0 ? (
+              <p>No predictions yet — run generation after enough observation data.</p>
+            ) : (
+              <ul aria-label="Predictive insights" style={{ listStyle: 'none', padding: 0 }}>
+                {predictions.data.insights.map((insight) => (
+                  <li key={insight.id}>
+                    <InsightCard insight={insight} />
+                  </li>
+                ))}
+              </ul>
+            ))}
+        </div>
+      )}
+
+      <h2>Knowledge graph</h2>
+      <KnowledgeGraphPreview />
     </section>
   );
 }

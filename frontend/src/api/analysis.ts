@@ -9,11 +9,37 @@ export interface InsightData {
   category: InsightCategory;
   evidence_ref: string[];
   created_at: string;
+  confidence?: number;
+  predictive?: boolean;
 }
 
 export interface InsightListData {
   insights: InsightData[];
   total: number;
+}
+
+export interface GenerateInsightsData {
+  generated: number;
+  insights: InsightData[];
+}
+
+export interface GraphNodeData {
+  id: string;
+  type: string;
+  label: string;
+  weight: number;
+}
+
+export interface GraphEdgeData {
+  source: string;
+  target: string;
+  relation: string;
+}
+
+export interface KnowledgeGraphData {
+  generated_at: string;
+  nodes: GraphNodeData[];
+  edges: GraphEdgeData[];
 }
 
 export const api = axios.create({
@@ -23,5 +49,26 @@ export const api = axios.create({
 
 export async function fetchInsights(): Promise<InsightListData> {
   const { data } = await api.get<InsightListData>('/analysis/insights');
+  return data;
+}
+
+export async function fetchPredictiveInsights(): Promise<InsightListData> {
+  const { data } = await api.get<InsightListData>(
+    '/analysis/insights/predictive',
+  );
+  return data;
+}
+
+export async function generatePredictions(): Promise<GenerateInsightsData> {
+  const { data } = await api.post<GenerateInsightsData>(
+    '/analysis/generate-predictions',
+  );
+  return data;
+}
+
+export async function fetchKnowledgeGraph(): Promise<KnowledgeGraphData> {
+  const { data } = await api.get<KnowledgeGraphData>(
+    '/analysis/knowledge-graph',
+  );
   return data;
 }

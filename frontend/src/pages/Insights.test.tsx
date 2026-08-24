@@ -1,6 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  fetchInsights,
+  fetchKnowledgeGraph,
+  fetchPredictiveInsights,
+  generatePredictions,
+  type InsightData,
+} from '../api/analysis';
 import { fetchBehaviorProfile, fetchFrictionPoints, fetchWorkflows } from '../api/behavior';
 import { BehaviorProvider } from '../contexts/BehaviorContext';
 import Insights from './Insights';
@@ -16,9 +23,36 @@ vi.mock('../api/behavior', async () => {
   };
 });
 
+vi.mock('../api/analysis', async () => {
+  const actual =
+    await vi.importActual<typeof import('../api/analysis')>(
+      '../api/analysis',
+    );
+  return {
+    ...actual,
+    fetchInsights: vi.fn(),
+    fetchPredictiveInsights: vi.fn(),
+    generatePredictions: vi.fn(),
+    fetchKnowledgeGraph: vi.fn(),
+  };
+});
+
 const mockProfile = vi.mocked(fetchBehaviorProfile);
 const mockFriction = vi.mocked(fetchFrictionPoints);
 const mockWorkflows = vi.mocked(fetchWorkflows);
+const mockHistory = vi.mocked(fetchInsights);
+const mockPredictive = vi.mocked(fetchPredictiveInsights);
+const mockGenerate = vi.mocked(generatePredictions);
+const mockGraph = vi.mocked(fetchKnowledgeGraph);
+
+const historicalInsight: InsightData = {
+  id: 'ins-1',
+  title: 'Fragmented mornings',
+  description: 'Frequent app switching during morning hours breaks focus.',
+  category: 'workflow_improvement',
+  evidence_ref: ['excessive_switching'],
+  created_at: '2026-08-24T10:00:00Z',
+};
 
 function createWrapper() {
   const client = new QueryClient({
@@ -37,7 +71,18 @@ beforeEach(() => {
   mockProfile.mockReset();
   mockFriction.mockReset();
   mockWorkflows.mockReset();
+  mockHistory.mockReset();
+  mockPredictive.mockReset();
+  mockGenerate.mockReset();
+  mockGraph.mockReset();
   mockWorkflows.mockResolvedValue({ workflows: [] });
+  mockHistory.mockResolvedValue({ insights: [], total: 0 });
+  mockPredictive.mockResolvedValue({ insights: [], total: 0 });
+  mockGraph.mockResolvedValue({
+    generated_at: '2026-08-24T10:00:00Z',
+    nodes: [],
+    edges: [],
+  });
 });
 
 describe('Insights', () => {
@@ -184,6 +229,120 @@ describe('Insights', () => {
     render(<Insights />, { wrapper: createWrapper() });
     await waitFor(() =>
       expect(screen.getByText('No workflows detected yet.')).toBeInTheDocument(),
+    );
+  });
+
+  it('defaults to the historical tab with an empty state', async () => {
+    render(<Insights />, { wrapper: createWrapper() });
+    await waitFor(() =>
+      expect(
+        screen.getByText('No historical insights stored yet.'),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.getByTestId('panel-historical')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Historical insights' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.queryByTestId('panel-predictive')).not.toBeInTheDocument();
+  });
+
+  it('lists stored insights as cards in the historical tab', async () => {
+    mockHistory.mockResolvedValue({
+      insights: [historicalInsight],
+      total: 1,
+    });
+    render(<Insights />, { wrapper: createWrapper() });
+    await waitFor(() =>
+      expect(screen.getByTestId('insight-ins-1')).toBeInTheDocument(),
+    );
+    expect(screen.getByText('Fragmented mornings')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Historical insights' })).toBeInTheDocument();
+  });
+
+  it('switches to the predictive tab on click', async () => {
+    render(<Insights />, { wrapper: createWrapper() });
+    fireEvent.click(screen.getByRole('tab', { name: 'Predictive insights' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('panel-predictive')).toBeInTheDocument(),
+    );
+    expect(screen.queryByTestId('panel-historical')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('tab', { name: 'Predictive insights' }),
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('generate-predictions')).toBeEnabled();
+  });
+
+  it('renders predictive insights with confidence and Predicted badges', async () => {
+    mockPredictive.mockResolvedValue({
+      insights: [
+        {
+          ...historicalInsight,
+          id: 'pred-1',
+          title: 'Consider a workspace launcher for morning startup',
+          predictive: true,
+          confidence: 0.66,
+        },
+      ],
+      total: 1,
+    });
+    render(<Insights />, { wrapper: createWrapper() });
+    fireEvent.click(screen.getByRole('tab', { name: 'Predictive insights' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('insight-pred-1')).toBeInTheDocument(),
+    );
+    expect(screen.getByTestId('insight-predictive-pred-1')).toHaveTextContent(
+      'Predicted',
+    );
+    expect(screen.getByTestId('insight-confidence')).toHaveTextContent('66%');
+  });
+
+  it('triggers one prediction generation pass per click and shows the result', async () => {
+    mockGenerate.mockResolvedValue({ generated: 2, insights: [] });
+    render(<Insights />, { wrapper: createWrapper() });
+    fireEvent.click(screen.getByRole('tab', { name: 'Predictive insights' }));
+    fireEvent.click(screen.getByTestId('generate-predictions'));
+    await waitFor(() =>
+      expect(screen.getByTestId('generate-result')).toHaveTextContent(
+        'Generated 2 predictions.',
+      ),
+    );
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows an inline error state when the history query fails', async () => {
+    mockHistory.mockRejectedValue(new Error('connection refused'));
+    render(<Insights />, { wrapper: createWrapper() });
+    await waitFor(() =>
+      expect(screen.getByTestId('history-error')).toBeInTheDocument(),
+    );
+    expect(screen.getByRole('alert').textContent).not.toContain('historical');
+  });
+
+  it('shows an error state when predictions fail to load', async () => {
+    mockPredictive.mockRejectedValue(new Error('connection refused'));
+    render(<Insights />, { wrapper: createWrapper() });
+    fireEvent.click(screen.getByRole('tab', { name: 'Predictive insights' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('predictions-error')).toBeInTheDocument(),
+    );
+  });
+
+  it('renders the knowledge graph section below the tabs', async () => {
+    mockGraph.mockResolvedValue({
+      generated_at: '2026-08-24T10:00:00Z',
+      nodes: [
+        { id: 'app:code', type: 'app', label: 'Code', weight: 120 },
+        { id: 'workflow:1', type: 'workflow', label: 'Triage', weight: 4 },
+      ],
+      edges: [{ source: 'workflow:1', target: 'app:code', relation: 'involves' }],
+    });
+    render(<Insights />, { wrapper: createWrapper() });
+    await waitFor(() =>
+      expect(screen.getByTestId('graph-summary')).toBeInTheDocument(),
+    );
+    expect(screen.getByTestId('graph-summary')).toHaveTextContent(
+      '2 nodes · 1 edge',
     );
   });
 });
