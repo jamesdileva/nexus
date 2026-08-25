@@ -77,8 +77,11 @@ poll → screenshot): with the backend stopped, every Dashboard section shows it
 graceful `Could not load ...` state while the Vite proxy logs
 `ECONNREFUSED 127.0.0.1:8000`, proving the embedded webview executed the app
 and issued API calls. Start the backend first (§3.1 Terminal 1) for a fully
-populated window; the backend still does not launch from the Tauri config
-today. Browser mode remains the supported day-to-day path.
+populated window. As of commit `bec4179` the Rust shell itself attempts to
+autostart a local backend before opening the window (see §3.3); in dev, with
+no `NEXUS_BACKEND_EXE` set and no sidecar next to the debug exe, it skips and
+degrades, so starting the backend manually (§3.1 Terminal 1) remains the
+reliable dev path. Browser mode remains the supported day-to-day path.
 
 ### 3.3 Packaged desktop build
 
@@ -105,14 +108,28 @@ A packaged renderer loads from the WebView2 custom origin
 backend CORS allow-list (`app/main.py`: dev-server origins, the Tauri webview
 origins for Windows/macOS/Linux, and `null`). The packaged app calls the
 backend directly at `http://127.0.0.1:8000/api/v1` (pinned via
-`.env.production`; dev/test keep the proxied same-origin `/api/v1`). The
-backend must still be launched separately (or bundled as a sidecar process);
-it does not start automatically from the Tauri config today.
+`.env.production`; dev/test keep the proxied same-origin `/api/v1`).
+
+**Backend autostart (landed `bec4179`, packaged verification pending):** the
+Rust shell launches a local backend before opening the window, resolving in
+order: (1) `NEXUS_BACKEND_EXE` (+ optional `NEXUS_BACKEND_ARGS`,
+`NEXUS_BACKEND_CWD`, `NEXUS_BACKEND_PORT`) for explicit override; (2)
+`nexus-backend.exe` placed next to the desktop executable (sidecar); (3) if
+neither exists, skip and open the window anyway — the frontend degrades
+gracefully. The shell health-waits up to 20 s on `/health` and kills the child
+on app exit (`RunEvent::Exit`). No installers built so far bundle a sidecar,
+so until one does, a human starts the backend manually per §3.4 step 2.
+Verifying autostart end-to-end on rebuilt installers (probe must show live API
+data, not just ECONNREFUSED) is tracked as its own task (#41), separate from
+the §3.4 human gate (#36).
 
 ### 3.4 Human E2E pre-flight checklist (installer gate)
 
 Run this on a GUI session to close the last packaging gate. Record pass/fail
-per step and the installer used.
+per step and the installer used. This single pass also re-verifies the
+mission's "Tauri window loads the app" item (already script-verified at
+commit `37d5a90`: native `Nexus` window rendered the React Dashboard), so no
+separate GUI session is needed for it.
 
 ```powershell
 # 1. Fingerprint check — hash must match the table above for THIS build
@@ -120,9 +137,13 @@ per step and the installer used.
 Get-FileHash frontend\src-tauri\target\release\bundle\msi\Nexus_0.1.0_x64_en-US.msi -Algorithm SHA256
 Get-FileHash frontend\src-tauri\target\release\bundle\nsis\Nexus_0.1.0_x64-setup.exe -Algorithm SHA256
 
-# 2. Backend up BEFORE launching the installed app (no auto-start yet)
-cd backend; .venv\Scripts\python.exe -m uvicorn app.main:app
-#    sanity: GET http://127.0.0.1:8000/health -> {"status": "healthy"}
+# 2. Start the backend MANUALLY first (exact command + working directory).
+#    Current installers predate the bec4179 autostart and bundle no sidecar.
+cd C:\Users\j\Projects\nexus\backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+#    leave this terminal running; sanity-check in a second terminal:
+#      (Invoke-WebRequest http://127.0.0.1:8000/health).Content
+#    -> {"status":"healthy"}
 ```
 
 3. Run either installer (MSI or NSIS setup exe) and complete installation.
@@ -132,6 +153,10 @@ cd backend; .venv\Scripts\python.exe -m uvicorn app.main:app
 5. With the backend running (step 2), confirm at least one Dashboard section
    populates with live API data; then stop the backend, relaunch the app, and
    confirm sections degrade to their graceful `Could not load ...` states.
+   (2026-08-25 human retest of the post-fix MSI already confirmed half of this
+   step: the Dashboard renders and all sections show the graceful
+   `Could not load ...` degradation with no backend running — the remaining
+   half is the populated-with-backend pass above.)
 6. Optional smoke: complete onboarding in the packaged app → let the collector
    record a few minutes of activity → confirm events appear via the UI.
 7. Uninstall when done and report which steps passed (MSI vs NSIS, any
@@ -200,6 +225,14 @@ rebuild, refresh the §3.3 SHA256 table, and keep this probe as checklist step.
    not running" degradation. Installers rebuilt; §3.3 hash table refreshed.
 
 Re-requesting the §3.4 human gate on this build closes task #36.
+
+**2026-08-25 human retest (GUI session):** installed the post-fix MSI and
+launched Nexus — no white window; the Dashboard renders correctly. All data
+sections showed their graceful `Could not load activity data` state because no
+backend was running on that machine (expected: that installer predates
+`bec4179` autostart and bundles no sidecar). White-window defect is closed;
+the remaining gate is the data-populated pass in §3.4 step 5, plus the #41
+sidecar verification on rebuilt installers.
 
 ## 4. Background Services (lifespan-managed)
 
