@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "npx vite --host 127.0.0.1 --port 5173",
     "build": "npx tsc && npx vite build",
+    "stage-sidecar": "powershell -NoProfile -ExecutionPolicy Bypass -File src-tauri/scripts/copy_sidecar.ps1",
     "preview": "npx vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

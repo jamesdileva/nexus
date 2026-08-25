@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:5173",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run build && npm run stage-sidecar",
     "frontendDist": "../dist"
   },
   "app": {
@@ -26,6 +26,9 @@
     "targets": "all",
     "icon": [
       "icons/icon.ico"
+    ],
+    "externalBin": [
+      "binaries/nexus-backend"
     ]
   }
 }
