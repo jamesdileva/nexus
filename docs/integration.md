@@ -319,6 +319,11 @@ here; implementation follows in committed segments.
    `NEXUS_DB_PATH` override still honored and `NEXUS_BACKEND_PORT` override
    honored (default must stay 8000 — the packaged frontend pins
    `http://127.0.0.1:8000/api/v1` via `.env.production`).
+   **Verified 2026-08-25** (PyInstaller 6.22.2, Python 3.14.3): exe is
+   19.7 MB (within the 60 MB budget); cold start to `/health` 200 = 2.8 s;
+   binds 127.0.0.1 only with zero non-loopback connections; overrides
+   exercised via port 8125 + temp DB; a zero-env run bound default 8000 and
+   created `%LOCALAPPDATA%\Nexus\nexus.db` (frozen default applied).
 4. **End-to-end verification** — rebuild installers at the sidecar-bundling
    commit, refresh the §3.3 SHA256 table (sidecar bytes + hash recorded), then
    §3.5 probe an installed app launched with ZERO env vars and no venv
