@@ -156,7 +156,12 @@ class TestProfileEndpoints:
     def test_friction_hints_survive_persistence_round_trip(
         self, onboarded_client, engine
     ) -> None:
-        stamp = _utcnow().replace(hour=9, minute=0, second=0, microsecond=0)
+        # Yesterday 09:00 UTC, not today: build_profile's observation
+        # window ends at real now, so same-day morning events are
+        # future-dated and silently excluded before 09:00 UTC runs.
+        stamp = (_utcnow() - timedelta(days=1)).replace(
+            hour=9, minute=0, second=0, microsecond=0
+        )
         for index in range(12):
             response = _post_events(
                 onboarded_client,
