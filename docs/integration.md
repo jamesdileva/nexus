@@ -503,6 +503,39 @@ pids in 0.1 s with port 8000 freed; silent uninstall rc=0 left only the
 pre-existing user-data `nexus.db`. Transcript:
 `docs/evidence/cdp-20260825-redo-tier2.txt`.
 
+**Post-install custody — STANDING RULES (landed 2026-08-25 per REVIEW
+#398/#399; binding for EVERY future rebuild):**
+
+1. **R3 — provenance before probing (the shell's freshness anchor).** Before
+   running any silent-install/probe ladder against a rebuilt bundle, record the
+   installer-under-test's SHA256 IN THE TRANSCRIPT and compare it against the
+   current §3.3 table (or the just-finished build's output). Any mismatch =
+   STOP — do not run, and never cite, the probe. A hash quoted only in prose,
+   memory, or a prior transcript does not count; the in-transcript quote is
+   what survives context compaction.
+2. **Cross-stage shell byte-equality is impossible BY DESIGN.** One `tauri
+   build` yields THREE same-size (8,313,856 B) differently-hashed shell
+   variants — msi-patched (`85FD950F…`, inside the MSI, provable via
+   `msiexec /a`), nsis-patched (`6CBADAAD…`, on disk as
+   `target/release/nexus.exe`), install-time-rewritten (`D0F32EDD…`, in
+   `%LOCALAPPDATA%\Nexus`) — so no cross-stage hash gate exists. The valid
+   gates are: (a) sidecar byte-equality everywhere INCLUDING inside the MSI
+   (the sidecar is not patched per-stage; frozen fingerprint `BE5603E1…`), and
+   (b) the behavioral tier-(2) ladder on the installed shell.
+3. **Named blind spot + surveillance false-negative mode.** The sidecar gate
+   cannot vouch for the SHELL (it stays frozen across rebuilds by design), and
+   window-surveillance `violations: 0` attests only to the binary actually
+   installed — the VOID cnw-tier2 run proved a green result can coexist with a
+   shipped shell that lacks the fix. Rule 1 is therefore the ONLY freshness
+   anchor for the shell: custody first, behavior second, never reversed.
+4. **Stale-pair root cause, as far as evidence determines.** The voided
+   `9b7a28a` pair's MSI embedded shell `7272E48B…`, which matches NO variant
+   any correct same-HEAD build produces — the installers under test predated
+   `4d7d87b` entirely. Whether the `tauri build` silently reused/embedded stale
+   bundle artifacts or the custody section hashed wrong paths remains
+   UNDETERMINED (the fresh rebuild overwrote the evidence); Rule 1 detects both
+   modes, so recurrence prevention does not depend on resolving which occurred.
+
 Size budget: target ≤ 60 MB for the onefile payload (FastAPI+SQLModel+
 uvicorn+psutil+pywin32 typically lands 15–35 MB). Record actual size; if the
 first build blows past budget, re-scope (exclude unused submodules) before
