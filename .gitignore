@@ -27,3 +27,7 @@ logs/
 .DS_Store
 Thumbs.db
 coverage/
+
+# Stray desktop-e2e artifacts dropped at repo root (2026-08-25 GUI pass)
+/nexus.exe
+/Uninstall Nexus.lnk
