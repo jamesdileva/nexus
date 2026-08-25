@@ -100,10 +100,39 @@ MSI size is stable, NSIS size varies slightly):
 | --- | --- | --- |
 | `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `9FC27370AFF199DD0209F2BBF55F6BF4E460F53A75570EB0E986B7808896A6FD` | 2,805,760 |
 | `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `FA3AE83E26C077B9E07A0F0EC76F4B0D7491CB3670B928DA075CF47356A2E7E2` | 1,882,877 |
- A packaged renderer loads from `file://`,
+A packaged renderer loads from `file://`,
 producing `Origin: null` — already an allowed CORS origin in `app/main.py`.
 The backend must be launched separately (or bundled as a sidecar process);
 it does not start automatically from the Tauri config today.
+
+### 3.4 Human E2E pre-flight checklist (installer gate)
+
+Run this on a GUI session to close the last packaging gate. Record pass/fail
+per step and the installer used.
+
+```powershell
+# 1. Fingerprint check — hash must match the table above for THIS build
+#    (rebuilds change bytes; if you rebuilt, re-hash instead of failing here)
+Get-FileHash frontend\src-tauri\target\release\bundle\msi\Nexus_0.1.0_x64_en-US.msi -Algorithm SHA256
+Get-FileHash frontend\src-tauri\target\release\bundle\nsis\Nexus_0.1.0_x64-setup.exe -Algorithm SHA256
+
+# 2. Backend up BEFORE launching the installed app (no auto-start yet)
+cd backend; .venv\Scripts\python.exe -m uvicorn app.main:app
+#    sanity: GET http://127.0.0.1:8000/health -> {"status": "healthy"}
+```
+
+3. Run either installer (MSI or NSIS setup exe) and complete installation.
+4. Launch `Nexus` from the Start menu / install dir. Expect a native window
+   titled `Nexus` rendering the Dashboard from the embedded `file://` bundle —
+   not the Vite dev server.
+5. With the backend running (step 2), confirm at least one Dashboard section
+   populates with live API data; then stop the backend, relaunch the app, and
+   confirm sections degrade to their graceful `Could not load ...` states.
+6. Optional smoke: complete onboarding in the packaged app → let the collector
+   record a few minutes of activity → confirm events appear via the UI.
+7. Uninstall when done and report which steps passed (MSI vs NSIS, any
+   deviations). On success, task #36 closes and §3.3's status moves to
+   fully verified.
 
 ## 4. Background Services (lifespan-managed)
 
