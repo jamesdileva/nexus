@@ -134,7 +134,8 @@ npm run dev  # Vite dev server on 127.0.0.1:5173
 # Tauri (bundled) — CAVEAT: browser mode only until the src-tauri crate is scaffolded and compiles; see docs/integration.md
 npm run tauri dev  # Run as desktop app
 
-# Tests
-cd backend && pytest -v --cov=app
+# Tests — PINNED backend interpreter: bare `pytest` is NOT on PATH (recurring SITREP false-FAIL).
+# Always invoke via the pinned python.exe from the repo root; do NOT rely on `pytest` or `python` resolving.
+C:/Python314/python.exe -m pytest -v --cov=app --rootdir=backend -c backend/pytest.ini backend/tests
 cd frontend && vitest run
 ```
