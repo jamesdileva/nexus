@@ -40,7 +40,7 @@ Collector loop      Analysis services     Optional Ollama client
 | Backend bind | `127.0.0.1:8000` | uvicorn invocation + loopback-first design |
 | Frontend dev server | `127.0.0.1:5173` (strict port) | `vite.config.ts` |
 | API proxy | `/api/*` → `http://127.0.0.1:8000` | `vite.config.ts` proxy block |
-| CORS origins | `localhost:5173`, `127.0.0.1:5173`, `null` (packaged `file://` renderer) | `app/main.py` middleware |
+| CORS origins | `localhost:5173`, `127.0.0.1:5173`, `null` — packaged shell needs `http://tauri.localhost`, not yet allowed (§3.5) | `app/main.py` middleware |
 | LLM endpoint | `http://127.0.0.1:11434` default; non-loopback refused | `OllamaClient.__init__` |
 
 No wildcard CORS policies; methods/headers restricted to what the v1 API uses.
@@ -100,10 +100,11 @@ MSI size is stable, NSIS size varies slightly):
 | --- | --- | --- |
 | `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `9FC27370AFF199DD0209F2BBF55F6BF4E460F53A75570EB0E986B7808896A6FD` | 2,805,760 |
 | `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `FA3AE83E26C077B9E07A0F0EC76F4B0D7491CB3670B928DA075CF47356A2E7E2` | 1,882,877 |
-A packaged renderer loads from `file://`,
-producing `Origin: null` — already an allowed CORS origin in `app/main.py`.
-The backend must be launched separately (or bundled as a sidecar process);
-it does not start automatically from the Tauri config today.
+A packaged renderer loads from the WebView2 custom origin
+`http://tauri.localhost` (not `file://`; see §3.5) — that origin is NOT yet in
+the backend CORS allow-list (`app/main.py` allows only the dev-server origins
+plus `null`). The backend must be launched separately (or bundled as a sidecar
+process); it does not start automatically from the Tauri config today.
 
 ### 3.4 Human E2E pre-flight checklist (installer gate)
 
@@ -133,6 +134,50 @@ cd backend; .venv\Scripts\python.exe -m uvicorn app.main:app
 7. Uninstall when done and report which steps passed (MSI vs NSIS, any
    deviations). On success, task #36 closes and §3.3's status moves to
    fully verified.
+
+### 3.5 White-window triage (CDP content probe)
+
+Symptom: installed/packaged app opens a fully white native window. Standard
+triage step (added after the 2026-08-24 human-gate failure): relaunch the
+release binary with a WebView2 remote-debugging port and dump rendered DOM +
+console errors — no GUI interaction needed.
+
+```powershell
+Get-Process nexus -ErrorAction SilentlyContinue | Stop-Process -Force
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+Start-Process frontend\src-tauri\target\release\nexus.exe
+node frontend\src-tauri\scripts\cdp_content_probe.mjs   # Node >= 22 (global WebSocket)
+```
+
+The script prints URL/title/readyState, `<div id="root">` child count, and any
+uncaught exceptions/console errors, then exits (stop the app manually). Empty
+root + uncaught exception = renderer crash; assets and backend are fine when
+the bundle URL appears under `scripts`.
+
+**2026-08-24 evidence** (installed app rendered white; reproduced on
+`target/release/nexus.exe`): bundle embedded correctly (`index-C2zzSyP3.js`
+found inside `nexus.exe`, executed from `http://tauri.localhost/assets/...`),
+`readyState=complete`, `rootChildCount=0`, one uncaught exception:
+`TypeError: Cannot read properties of undefined (reading '0')` at Dashboard's
+minified `rE` (bundle position 75:28146 = `data.top_apps[0]`).
+
+Root cause (confirmed by source audit; fix lands as its own commit):
+
+1. The axios client uses relative `baseURL: '/api/v1'`. Under vite dev, the
+   proxy forwards `/api/*` to the backend, so a downed backend is a network
+   error → clean degraded states (§3.2). In the packaged shell the same
+   request goes to `http://tauri.localhost/api/v1/...`, which Tauri's asset
+   protocol SPA-fallbacks to `index.html` with HTTP 200 text/html — queries
+   then resolve "successfully" with an HTML string as `data`.
+2. `Dashboard.tsx` reads `data?.top_apps[0]`: the guard covers only `data`
+   being nullish, not `top_apps` being absent, so truthy-but-wrong data
+   crashes the first render; React unmounts the whole tree → white window,
+   independent of whether the backend is running.
+
+Fix plan before re-requesting the §3.4 human gate: absolute loopback API base
+URL when not served by the dev proxy, defensive rendering for malformed
+payloads (+ vitest cases), add `http://tauri.localhost` to the CORS allow-list,
+rebuild, refresh the §3.3 SHA256 table, and keep this probe as checklist step.
 
 ## 4. Background Services (lifespan-managed)
 
