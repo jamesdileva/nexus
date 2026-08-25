@@ -1,0 +1,27 @@
+/*
+ * Theme tokens for the app shell (Task#58 Dark Mode v1).
+ *
+ * Scope: ONLY the five shell colors that previously lived as literals in
+ * index.css. Component-level semantic palettes stay out of scope.
+ *
+ * Light values are byte-for-byte the pre-existing shell hexes so the default
+ * render is unchanged. The FOUC guard in index.html sets data-theme on
+ * <html> before any stylesheet or module executes.
+ */
+
+:root,
+[data-theme='light'] {
+  --nexus-bg: #f5f6f8;
+  --nexus-fg: #1f2430;
+  --nexus-border: #d9dde3;
+  --nexus-card: #ffffff;
+  --nexus-divider: #e6e9ee;
+}
+
+[data-theme='dark'] {
+  --nexus-bg: #171a21;
+  --nexus-fg: #e8eaf0;
+  --nexus-border: #2c313d;
+  --nexus-card: #20242e;
+  --nexus-divider: #262b36;
+}

@@ -1,4 +1,5 @@
-/* Base spacing/typography only. Theming (light/dark tokens) lands separately. */
+/* Base spacing/typography. Colors come from theme.css tokens (Task#58);
+   do not reintroduce literal hexes here — see index.css.test.tsx. */
 
 * {
   box-sizing: border-box;
@@ -8,8 +9,8 @@ body {
   margin: 0;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   line-height: 1.5;
-  background: #f5f6f8;
-  color: #1f2430;
+  background: var(--nexus-bg);
+  color: var(--nexus-fg);
 }
 
 #root {
@@ -20,7 +21,7 @@ body {
 
 nav {
   padding: 8px 0 16px;
-  border-bottom: 1px solid #d9dde3;
+  border-bottom: 1px solid var(--nexus-border);
   margin-bottom: 16px;
 }
 
@@ -61,8 +62,8 @@ section section {
   flex-direction: column;
   gap: 4px;
   padding: 16px;
-  background: #ffffff;
-  border: 1px solid #d9dde3;
+  background: var(--nexus-card);
+  border: 1px solid var(--nexus-border);
   border-radius: 8px;
 }
 
@@ -73,7 +74,7 @@ section section {
 /* Browser site/count rows: vertical rhythm without touching inline flex layout. */
 ul[aria-label='Top domains'] li {
   padding: 8px 0;
-  border-bottom: 1px solid #e6e9ee;
+  border-bottom: 1px solid var(--nexus-divider);
 }
 
 ul[aria-label='Top domains'] li:last-child {
@@ -84,5 +85,5 @@ th,
 td {
   text-align: left;
   padding: 8px;
-  border-bottom: 1px solid #e6e9ee;
+  border-bottom: 1px solid var(--nexus-divider);
 }

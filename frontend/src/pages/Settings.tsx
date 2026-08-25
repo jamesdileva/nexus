@@ -2,6 +2,7 @@ import { PERMISSION_OPTIONS, type PermissionKey } from '../api/settings';
 import DataExporter from '../components/DataExporter';
 import ObservationSettings from '../components/ObservationSettings';
 import PermissionToggle from '../components/PermissionToggle';
+import ThemeToggle from '../components/ThemeToggle';
 import { useSettings, useUpdateSettings } from '../hooks/useSettings';
 
 export default function Settings() {
@@ -64,6 +65,11 @@ export default function Settings() {
             onToggle={togglePermission}
           />
         ))}
+      </section>
+
+      <section aria-labelledby="appearance-heading">
+        <h2 id="appearance-heading">Appearance</h2>
+        <ThemeToggle />
       </section>
 
       <ObservationSettings initial={settings.data} />
