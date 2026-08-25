@@ -21,7 +21,16 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
 use tauri::Manager;
+
+/// Windows process-creation flag that suppresses the inherited console
+/// window: the bundled backend is a console-subsystem PyInstaller exe, so
+/// without this flag every launch shows a black terminal beside the app.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[cfg(windows)]
 mod win_job {
@@ -203,16 +212,32 @@ fn wait_for_port(port: u16, deadline: Instant) -> bool {
     false
 }
 
-/// Spawns the backend if a command can be resolved; never blocks the UI thread.
-fn spawn_backend() -> Option<BackendHandle> {
-    let (exe, args, cwd) = resolve_backend_command()?;
-    let mut cmd = Command::new(&exe);
-    cmd.args(&args)
+/// Process-creation flags applied when spawning the sidecar on Windows.
+/// Exposed as a function so the unit test can pin the flag without a getter.
+#[cfg(windows)]
+fn sidecar_creation_flags() -> u32 {
+    CREATE_NO_WINDOW
+}
+
+/// Configures the backend `Command` (silent IO, optional cwd, and on Windows
+/// no console window for the console-subsystem sidecar).
+fn build_backend_command(exe: &str, args: &[String], cwd: Option<PathBuf>) -> Command {
+    let mut cmd = Command::new(exe);
+    cmd.args(args)
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
+    #[cfg(windows)]
+    cmd.creation_flags(sidecar_creation_flags());
+    cmd
+}
+
+/// Spawns the backend if a command can be resolved; never blocks the UI thread.
+fn spawn_backend() -> Option<BackendHandle> {
+    let (exe, args, cwd) = resolve_backend_command()?;
+    let mut cmd = build_backend_command(&exe, &args, cwd);
 
     match cmd.spawn() {
         Ok(child) => {
@@ -296,6 +321,16 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn backend_command_hides_console_window() {
+        assert_eq!(
+            sidecar_creation_flags() & CREATE_NO_WINDOW,
+            CREATE_NO_WINDOW,
+            "sidecar must spawn with CREATE_NO_WINDOW"
+        );
+    }
 
     #[test]
     fn split_args_splits_on_whitespace() {
