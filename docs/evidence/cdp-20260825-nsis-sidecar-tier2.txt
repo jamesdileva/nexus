@@ -1,0 +1,21 @@
+CDP live-payload probe transcript — Task#45 §3.6 item-4 zero-env tier-(2) verification
+Date: 2026-08-25. Installed copy: NSIS silent /S of Nexus_0.1.0_x64-setup.exe
+(SHA256 4B0C287D4648E648402D9A1C23BC656B9FA484EC739816F97FC2DC5BE429F965)
+into %LOCALAPPDATA%\Nexus. Launch conditions: ZERO NEXUS_* env vars, no venv,
+port 8000 free before launch. Backend served by autostart tier (2): bundled
+nexus-backend.exe sidecar (20,630,467 B, SHA256
+26C289F742A7C16071360A9E9225F6475E44AEDE1D8DBE5B60172591AD42C94F, byte-identical
+to backend/dist/nexus-backend.pyz build output fingerprint recorded in §3.3).
+Parentage: nexus-backend.exe pid=13600 parent=nexus.exe pid=20036 (plus its
+PyInstaller onefile bootloader child pid=2036). Port 8000 healthy 2 s after
+launch. Probe tool: frontend/src-tauri/scripts/cdp_content_probe.mjs via
+WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222.
+Verdict: populated Dashboard from LIVE collected data through the packaged
+sidecar path; 0 console errors/exceptions. Force-killing the shell reaped both
+sidecar pids and freed port 8000 in 1.1 s (kill-on-close job object).
+
+=== SNAPSHOT ===
+{"url":"http://tauri.localhost/","title":"Nexus","readyState":"complete","scripts":["http://tauri.localhost/assets/index-D3ISnwYv.js"],"rootChildCount":2,"rootHtmlSample":"<nav><a href=\"/\">Dashboard</a> | <a href=\"/activity\">Activity</a> | <a href=\"/browser\">Browser</a> | <a href=\"/insights\">Insights</a> | <a href=\"/recommendations\">Recommendations</a> | <a href=\"/feedback\">Feedback</a> | <a href=\"/workflows\">Workflows</a> | <a href=\"/onboarding\">Onboarding</a> | <a href=\"/settings\">Settings</a></nav><section aria-labelledby=\"dashboard-heading\"><h1 id=\"dashboard-hea","rootTextSample":"Dashboard | Activity | Browser | Insights | Recommendations | Feedback | Workflows | Onboarding | Settings Dashboard Observation mode - all data stays local. Observation period Day 0 of 14 — 14 days remaining Time usage Total time today<1m Top applicationWindowsTerminal.exe WindowsTerminal.exe <1m (100.0%) nexus.exe <1m (0.0%) Workflows No workflows detected yet. Daily report 2026-08-25 Total time<1m Sessions2 App switches2 Peak hours11:00, 13:00 Top applications WindowsTerminal.exe - <1m nexus.exe - <1m Friction Friction score 0% No friction detected. No switching intensity recorded yet. Brow","htmlLen":3264}
+=== LIVE API ===
+{"status":200,"contentType":"application/json","body":"{\"status\":\"healthy\"}","settingsStatus":200,"settingsBody":"{\"permissions\":{},\"observation_days\":14,\"ai_enabled\":true}"}
+=== ERRORS (0) ===

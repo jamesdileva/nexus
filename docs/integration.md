@@ -113,9 +113,11 @@ Sidecar fingerprint (recorded per §3.6 item 4): `target/release/nexus-backend.e
 No-GUI proofs at this commit: the exe sits beside `target/release/nexus.exe`
 (autostart resolution tier 2 path), and the MSI manifest
 (`target/release/wix/x64/main.wxs`) carries it as KeyPath file component
-`Bin_nexus_backend.exe`, so both installer payloads embed it. What is still
-pending: the functional zero-env launch probe (installed app, no env vars, no
-venv — §3.6 item 4 remainder, gates #48/#45 closure).
+`Bin_nexus_backend.exe`, so both installer payloads embed it. The functional
+zero-env launch probe on an installed copy **PASSED 2026-08-25** (full
+execution record in §3.6 item 4): tier-(2) sidecar autostart, CDP
+live-payload Dashboard, orphan reaping, and silent install/uninstall all
+verified non-elevated — the #45/#48 gates are closed.
 A packaged renderer loads from the WebView2 custom origin
 `http://tauri.localhost` (not `file://`; see §3.5). That origin is now in the
 backend CORS allow-list (`app/main.py`: dev-server origins, the Tauri webview
@@ -168,10 +170,11 @@ separate GUI session is needed for it.
 Get-FileHash frontend\src-tauri\target\release\bundle\msi\Nexus_0.1.0_x64_en-US.msi -Algorithm SHA256
 Get-FileHash frontend\src-tauri\target\release\bundle\nsis\Nexus_0.1.0_x64-setup.exe -Algorithm SHA256
 
-# 2. FALLBACK ONLY (installers rebuilt 2026-08-25 now EMBED the sidecar):
-#    launch the app first — autostart tier (2) should serve the backend from
-#    nexus-backend.exe next to the installed exe (pending the §3.6 item-4
-#    zero-env probe). Only if that fails, start the backend manually:
+# 2. FALLBACK ONLY (tier-(2) sidecar autostart PROVEN on an installed copy,
+#    2026-08-25 — §3.6 item-4 execution record). This manual start is pure
+#    fallback documentation now, NOT a prerequisite: launching the app alone
+#    serves the backend from nexus-backend.exe next to the installed exe.
+#    Only if that ever fails, start it manually:
 cd C:\Users\j\Projects\nexus\backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 #    leave this terminal running; sanity-check in a second terminal:
@@ -217,9 +220,10 @@ install → `%LOCALAPPDATA%\Nexus`, HKCU uninstall entry created):
 Deviation note: autostart resolution tier (2) (`nexus-backend.exe` sidecar)
 was unexercised in THIS pass by design — the pass ran against installers that
 predate sidecar bundling (no sidecar binary inside; tiers (1) env override and
-(3) skip+degrade are e2e-proven in §3.3 evidence above). Tier (2) gets its own
-zero-env probe on the 2026-08-25 sidecar-bundling rebuild per §3.6 item 4;
-until then treat any "populated Dashboard" claims as tier-(1)-only.
+(3) skip+degrade are e2e-proven in §3.3 evidence above). **Closed 2026-08-25:**
+tier (2) got its zero-env probe on the sidecar-bundling rebuild and passed —
+see the §3.6 item 4 execution record; "populated Dashboard" claims now cover
+the tier-(2) path too.
 
 ### 3.5 White-window triage (CDP content probe)
 
@@ -349,10 +353,50 @@ here; implementation follows in committed segments.
    **Rebuild half done 2026-08-25:** `npm run tauri -- build` chained
    `stage-sidecar` (staged 20,630,467-byte exe), release compile, and both
    bundles; §3.3 table refreshed incl. sidecar fingerprint; placement beside
-   `nexus.exe` and MSI KeyPath embedding proven no-GUI. Remaining: silent
-   install of THIS pair → ZERO-env launch (no `NEXUS_*`, no venv on PATH,
-   nothing on port 8000) → §3.5 CDP live-payload probe → force-kill orphan
-   check → riders (a) lnk provenance and (b) archived CDP transcript.
+`nexus.exe` and MSI KeyPath embedding proven no-GUI.
+**Fully verified 2026-08-25 (execution record, NSIS pair, all non-elevated):**
+
+1. Custody: artifact SHA256s matched the §3.3 table exactly (NSIS
+   `4B0C287D…E429F965`, MSI `3825402C…DAAF6C8`). A G2-augmented baseline was
+   snapshotted BEFORE install (repo-root riders with hashes, stale HKLM
+   product, current uninstall keys, Start Menu lnks, `%LOCALAPPDATA%\Nexus`
+   tree) so the post-uninstall diff cannot misread pre-existing contamination
+   as our leftovers.
+2. Silent `/S` install rc=0 in 3 s → `%LOCALAPPDATA%\Nexus`; G1 probe PASSED
+   before anything was built on it: HKCU uninstall key `Nexus` present, no new
+   HKLM key (only the stale per-machine product `{58C0ED08…}` remains — it
+   legitimately survives non-elevated cleanup; zero-leftovers criteria are
+   scoped to OUR product/GUID only).
+3. Installed `nexus-backend.exe` = 20,630,467 B, SHA256 byte-identical to the
+   frozen sidecar fingerprint recorded in §3.3.
+4. ZERO-env launch (no `NEXUS_*`, no venv on PATH, port 8000 free):
+   `/health` healthy 2 s after launch; `nexus-backend.exe` parented by the
+   installed `nexus.exe` (plus its PyInstaller onefile bootloader child).
+5. §3.5 CDP live-payload probe: embedded bundle from
+   `http://tauri.localhost/assets/`, `rootChildCount=2`, Dashboard populated
+   with LIVE collected data (time usage incl. WindowsTerminal.exe/nexus.exe,
+   daily report), in-page `/health` and `/api/v1/settings` both 200 JSON,
+   0 console errors/exceptions. Transcript archived at
+   `docs/evidence/cdp-20260825-nsis-sidecar-tier2.txt`.
+6. Force-kill orphan check: shell `Stop-Process -Force` reaped both sidecar
+   pids and freed port 8000 in 1.1 s — kill-on-close job object works in the
+   packaged pair.
+7. Silent `/S` uninstall rc=0 in 2 s: HKCU key removed, user Start Menu lnk
+   removed, `%LOCALAPPDATA%\Nexus` reduced to the pre-existing `nexus.db`
+   (user data, intentionally preserved); G3-scoped diff vs baseline shows NO
+   new leftovers from our install.
+
+Riders closed: (a) DISCONFIRMED as suspected — a clean silent NSIS install
+places NO "Uninstall Nexus.lnk" anywhere; it creates only the app shortcut
+(`Nexus.lnk` in the user's Start Menu). The ProgramData
+`Nexus\Nexus.lnk` observed on this machine targets the repo-root `nexus.exe`
+and predates this install (stale-MSI residue, captured in the baseline).
+(b) Done via the archived transcript above. All acceptance criteria below
+now hold; #45 is closed and goal#2's *functional* packaged-exe launch is
+proven (D#1114 bar met: populated Dashboard via the bundled backend, not mere
+process existence). The MSI elevation blocker stands per D#1210(b); a parked
+follow-up will propose either per-user MSI (`msi.perMachine=false`) or one
+human-consent elevated install/uninstall pair.
 
 Size budget: target ≤ 60 MB for the onefile payload (FastAPI+SQLModel+
 uvicorn+psutil+pywin32 typically lands 15–35 MB). Record actual size; if the
@@ -373,6 +417,9 @@ Acceptance criteria (all must hold to close #45):
 - Master Architecture §8 amendment landed (done in this commit): PyInstaller
   is BUILD-TIME ONLY — not a runtime dependency — keeping the AGENTS.md
   no-new-deps rule intact via documented amendment.
+
+**All acceptance criteria met 2026-08-25** (item 4 execution record above);
+§3.4 step 2 demoted to verified fallback documentation in the same commit.
 
 Riders attached to the goal#2 installer touch (agent-b #325): (a) NSIS
 "Uninstall Nexus.lnk" provenance check — disconfirm by inspecting shortcut
