@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { API_BASE_URL } from './client';
 
 export type RecommendationStatus = 'new' | 'viewed' | 'accepted' | 'dismissed';
 export type FeedbackRating = 'useful' | 'not_useful' | 'ignore';
@@ -61,7 +62,7 @@ export interface FeedbackHistoryData {
 }
 
 export const api = axios.create({
-  baseURL: '/api/v1',
+  baseURL: API_BASE_URL,
   timeout: 5000,
 });
 

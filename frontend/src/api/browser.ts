@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { API_BASE_URL } from './client';
 
 export interface TopDomainEntry {
   domain: string;
@@ -29,7 +30,7 @@ export interface SearchCategoriesData {
 }
 
 export const api = axios.create({
-  baseURL: '/api/v1',
+  baseURL: API_BASE_URL,
   timeout: 5000,
 });
 

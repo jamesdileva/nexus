@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { API_BASE_URL } from './client';
 
 export interface AiStatusData {
   enabled: boolean;
@@ -9,7 +10,7 @@ export interface AiStatusData {
 }
 
 export const api = axios.create({
-  baseURL: '/api/v1',
+  baseURL: API_BASE_URL,
   timeout: 5000,
 });
 

@@ -57,6 +57,21 @@ def test_unknown_origin_gets_no_cors_headers() -> None:
     assert "access-control-allow-origin" not in response.headers
 
 
+TAURI_WINDOWS_ORIGIN = "http://tauri.localhost"
+
+
+def test_tauri_webview_origin_gets_cors_headers() -> None:
+    """The packaged desktop webview calls the API cross-origin; it must be
+    served CORS headers or react-query sees every request blocked."""
+    client = TestClient(app)
+    response = client.get("/health", headers={"Origin": TAURI_WINDOWS_ORIGIN})
+    assert response.status_code == 200
+    assert (
+        response.headers["access-control-allow-origin"] == TAURI_WINDOWS_ORIGIN
+    )
+    assert response.headers["access-control-allow-credentials"] == "true"
+
+
 def test_preflight_allows_used_methods_and_content_type() -> None:
     client = TestClient(app)
     response = client.options(

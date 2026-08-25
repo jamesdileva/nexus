@@ -139,6 +139,21 @@ describe('Dashboard', () => {
     expect(screen.getAllByText('Code.exe').length).toBeGreaterThanOrEqual(1);
   });
 
+  it('renders without crashing when the payload lacks top_apps', async () => {
+    // Regression for the packaged-app white screen: outside the Vite dev
+    // server there is no /api proxy, so a relative axios baseURL made
+    // requests hit the webview origin and receive index.html back as a
+    // truthy string. `data?.top_apps[0]` then threw before React could
+    // mount, leaving #root empty. A truthy payload without top_apps must
+    // degrade to the empty-state copy instead of crashing the tree.
+    mockFetch.mockResolvedValue({} as unknown as TodaySummary);
+    renderWithProviders(<Dashboard />);
+    expect(
+      await screen.findByText('Total time today'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('None recorded yet')).toBeInTheDocument();
+  });
+
   it('shows the recommendation preview placeholder', async () => {
     mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
     renderWithProviders(<Dashboard />);

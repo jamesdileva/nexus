@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { API_BASE_URL } from './client';
 
 export type InsightCategory = 'app_idea' | 'automation' | 'workflow_improvement';
 
@@ -43,7 +44,7 @@ export interface KnowledgeGraphData {
 }
 
 export const api = axios.create({
-  baseURL: '/api/v1',
+  baseURL: API_BASE_URL,
   timeout: 5000,
 });
 

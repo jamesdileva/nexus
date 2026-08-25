@@ -36,7 +36,7 @@ export default function Dashboard() {
   const workflows = useWorkflows();
   const browserDomains = useTopDomains();
   const recommendations = useRecommendations('new', 3);
-  const topApp = data?.top_apps[0];
+  const topApp = data?.top_apps?.[0];
 
   return (
     <section aria-labelledby="dashboard-heading">
@@ -65,7 +65,7 @@ export default function Dashboard() {
               <strong>{topApp ? topApp.app : 'None recorded yet'}</strong>
             </div>
           </div>
-          {data.top_apps.length > 0 && (
+          {(data.top_apps?.length ?? 0) > 0 && (
             <TimeUsageChart
               data={todayChartEntries(data.top_apps)}
               showPercentages

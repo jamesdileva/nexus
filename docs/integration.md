@@ -98,13 +98,16 @@ MSI size is stable, NSIS size varies slightly):
 
 | Artifact | SHA256 | Bytes |
 | --- | --- | --- |
-| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `9FC27370AFF199DD0209F2BBF55F6BF4E460F53A75570EB0E986B7808896A6FD` | 2,805,760 |
-| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `FA3AE83E26C077B9E07A0F0EC76F4B0D7491CB3670B928DA075CF47356A2E7E2` | 1,882,877 |
+| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `BBA88A97045A603F68BA01E65F29B41AEE8A1A645876F097FD4ADF79816210CC` | 2,805,760 |
+| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `9525781FB538E6253FC346B794F268959F1B9F977750039DD9F595915B30AB49` | 1,882,591 |
 A packaged renderer loads from the WebView2 custom origin
-`http://tauri.localhost` (not `file://`; see §3.5) — that origin is NOT yet in
-the backend CORS allow-list (`app/main.py` allows only the dev-server origins
-plus `null`). The backend must be launched separately (or bundled as a sidecar
-process); it does not start automatically from the Tauri config today.
+`http://tauri.localhost` (not `file://`; see §3.5). That origin is now in the
+backend CORS allow-list (`app/main.py`: dev-server origins, the Tauri webview
+origins for Windows/macOS/Linux, and `null`). The packaged app calls the
+backend directly at `http://127.0.0.1:8000/api/v1` (pinned via
+`.env.production`; dev/test keep the proxied same-origin `/api/v1`). The
+backend must still be launched separately (or bundled as a sidecar process);
+it does not start automatically from the Tauri config today.
 
 ### 3.4 Human E2E pre-flight checklist (installer gate)
 
@@ -124,8 +127,8 @@ cd backend; .venv\Scripts\python.exe -m uvicorn app.main:app
 
 3. Run either installer (MSI or NSIS setup exe) and complete installation.
 4. Launch `Nexus` from the Start menu / install dir. Expect a native window
-   titled `Nexus` rendering the Dashboard from the embedded `file://` bundle —
-   not the Vite dev server.
+   titled `Nexus` rendering the Dashboard from the embedded bundle at
+   `http://tauri.localhost` — not the Vite dev server.
 5. With the backend running (step 2), confirm at least one Dashboard section
    populates with live API data; then stop the backend, relaunch the app, and
    confirm sections degrade to their graceful `Could not load ...` states.
@@ -178,6 +181,25 @@ Fix plan before re-requesting the §3.4 human gate: absolute loopback API base
 URL when not served by the dev proxy, defensive rendering for malformed
 payloads (+ vitest cases), add `http://tauri.localhost` to the CORS allow-list,
 rebuild, refresh the §3.3 SHA256 table, and keep this probe as checklist step.
+
+**2026-08-24 fix landed and verified headless** (same session, backend stopped):
+
+1. `src/api/client.ts` now resolves the axios base once:
+   `VITE_API_BASE_URL ?? '/api/v1'`, with `.env.production` pinning
+   `http://127.0.0.1:8000/api/v1` for packaged builds; all six API clients
+   import it. `Dashboard.tsx` uses `data?.top_apps?.[0]` /
+   `(data.top_apps?.length ?? 0)`; a vitest regression feeds a truthy payload
+   without `top_apps` and asserts the empty-state copy instead of a crash.
+2. Backend CORS allow-list gained `http://tauri.localhost` +
+   `tauri://localhost` (pytest case included); no wildcard policies.
+3. Post-fix probe against the rebuilt release binary (backend down):
+   `rootChildCount=2`, nav + Dashboard section in DOM, 0 console errors /
+   exceptions; network log shows requests correctly aimed at
+   `127.0.0.1:8000/api/v1/*` failing with ECONNREFUSED → asset loading and
+   API targeting are fixed, remaining errors are only the expected "backend
+   not running" degradation. Installers rebuilt; §3.3 hash table refreshed.
+
+Re-requesting the §3.4 human gate on this build closes task #36.
 
 ## 4. Background Services (lifespan-managed)
 

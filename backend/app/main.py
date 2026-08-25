@@ -39,14 +39,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Frontend dev server + packaged file:// renderer (Origin: null).
-# Methods/headers are restricted to what the v1 API and its clients use;
-# no wildcard policies.
+# Frontend dev server, packaged Tauri webview (Windows serves the app from
+# http://tauri.localhost; macOS/Linux from tauri://localhost), and the
+# packaged file:// renderer (Origin: null). Methods/headers are restricted
+# to what the v1 API and its clients use; no wildcard policies.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "http://tauri.localhost",
+        "tauri://localhost",
         "null",
     ],
     allow_credentials=True,
