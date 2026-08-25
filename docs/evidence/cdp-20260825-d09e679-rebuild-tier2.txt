@@ -1,0 +1,57 @@
+=== tier-2 probe @ HEAD a0f7bac — bundle rebuilt to carry d09e679 ===
+Date: 2026-08-25. Supersedes the task#55-redo pair (MSI 3FEE099C.. / NSIS
+9BAEB6CC.. @ HEAD 9b7a28a): those shipped artifacts PREDATE d09e679 (the
+authorized revert-of-revert re-landing 24d1489 periodic browser import), i.e.
+their embedded sidecar was still the frozen BE5603E1.. build from before the
+re-land. This run closes that gap: sidecar REBUILT from current backend code,
+both bundles rebuilt, full ladder green on the NEW NSIS.
+
+WHY SIDECAR REBUILD: backend code changed at d09e679 (periodic browser import),
+so the old frozen fingerprint BE5603E19C092C15E671235E57FC662A422455535539FD46B5D5BE67D69B787E
+(20,631,356 B) no longer matched shipped code. New PyInstaller output via
+backend/build_backend_exe.ps1 (backend/.venv):
+
+NEW SIDECAR FINGERPRINT
+  D4D0A50890F4998DE523CD14F87DA8130C6CDC570219AAE88A7871F9DE35B82A  20,631,060 B
+
+BUILD: npm run tauri -- build chained stage-sidecar / tsc+vite
+(index-D3ISnwYv.js) / cargo release / both bundles. Green.
+
+=== CUSTODY (recorded BEFORE any probe, R3 standing rule) ===
+MSI    14743A1755DAEDB546CC1B88D127778D7A6926784391982B0C25151A9A52AEB3  23220224 B
+NSIS   702156F9E4FB2C70DA626757B14BFFAB0534439CCB30F226F91B241CBBDAECB3  22363829 B
+shell target\release\nexus.exe
+       AE1857ABDE7A6637A88F0509AA61891B77696FDF81802C05B0BACCBEA417A875   8313856 B
+sidecar dist == staged == MSI-extracted (msiexec /a rc=0) == installed ALL =
+       D4D0A50890F4998DE523CD14F87DA8130C6CDC570219AAE88A7871F9DE35B82A   20631060 B
+
+Ghost sweep before install: no nexus* procs, port 8000 free.
+
+=== LADDER vs NEW NSIS (installer-under-test SHA256 = 702156F9.. above; R3) ===
+silent /S install rc=0; HKCU uninstall key present=True
+installed sidecar hash == D4D0A508.. EXACTLY (custody gate PASS)
+port 8000 pre-launch: free
+ZERO-env launch (no NEXUS_* overrides), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+=--remote-debugging-port=9222; launched installed shell pid=20772
+/health healthy after 3.5s body={"status":"healthy"}
+PID->parent attribution: 17068 nexus-backend.exe ppid=20772 (PyInstaller ONEFILE
+BOOTLOADER <- shell); 10588 conhost.exe ppid=17068 (hwnd=0 throughout);
+16628 nexus-backend.exe ppid=17068 (python CHILD <- bootloader)
+CDP probe :9222: embedded bundle http://tauri.localhost/assets/index-D3ISnwYv.js
+HONEST CAVEAT: first snapshot right after launch showed Dashboard panels in
+error state ("Could not load ...") — startup race: React Query fired before the
+sidecar reached healthy at 3.5s and exhausted retries; in-page LIVE API was
+ALREADY 200 (/health {"status":"healthy"}, /api/v1/settings 200). After an
+explicit Page.navigate reload the app is fully populated:
+  Dashboard: "Total time today37m", top Code.exe 17m (48.0%), Antfarm 9m,
+             daily report 2026-08-25 Sessions7 App switches178
+  Browser:   google.com 607, 127.0.0.1 355, reddit.com 326, youtube.com 235,
+             bookmarks listed — collected data served through the NEW sidecar
+in-page /health 200 {"status":"healthy"}; /api/v1/settings 200
+{"permissions":{},"observation_days":14,"ai_enabled":true}; ERRORS (0)
+WINDOW SURVEILLANCE 24s / 12 samples: every conhost/nexus-backend hwnd=0;
+console-window violations: 0 (CREATE_NO_WINDOW behavior holds on the new pair)
+force-kill orphan check: Stop-Process -Force 20772,17068,16628 -> reaped
+left=0; port 8000 listener afterwards: none (freed)
+silent uninstall rc=0; HKCU key removed=True;
+%LOCALAPPDATA%\Nexus remaining: nexus.db (pre-existing user data only)

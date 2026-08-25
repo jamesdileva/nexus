@@ -125,26 +125,28 @@ are now fully verified (2026-08-25, §3.4 execution record — NSIS exercised fo
 the first time); this section's packaging gate is closed.** Path note: every `target/…` path in this section resolves under
 `frontend/src-tauri/` (e.g. `target/release/nexus.exe` =
 `frontend/src-tauri/target/release/nexus.exe`). Installer SHA256
-(redo rebuild of 2026-08-25 at HEAD `9b7a28a` — supersedes BOTH the task#54
-pair `9A5FCDF4…` MSI / `CD2FA468…` NSIS AND the void task#55 pair
-`C448AE47…`/`5FF9BA70…`, whose custody claim failed forensic re-extraction;
-note WiX/NSIS embed build timestamps, so installer bytes are NOT reproducible
-across rebuilds — treat these as per-build fingerprints; both payloads embed
-the UNCHANGED frozen sidecar `BE5603E1…` carrying the Task#42 per-visit/WAL
-collector fix from `a1d619c`; the desktop shell itself now carries the
-CREATE_NO_WINDOW sidecar-spawn fix from `4d7d87b`):
+(d09e679-carrying rebuild of 2026-08-25 at HEAD `a0f7bac` — supersedes BOTH the
+task#55-redo pair `3FEE099C…`/`9BAEB6CC…` AND every earlier pair; note
+WiX/NSIS embed build timestamps, so installer bytes are NOT reproducible across
+rebuilds — treat these as per-build fingerprints; both payloads embed the NEWLY
+REBUILT sidecar `D4D0A508…`, which now carries `d09e679` — the authorized
+revert-of-revert re-landing the periodic browser import formerly known as
+`24d1489`; the desktop shell continues to carry the CREATE_NO_WINDOW
+sidecar-spawn fix from `4d7d87b`):
 
 | Artifact | SHA256 | Bytes |
 | --- | --- | --- |
-| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `3FEE099C7DCB1F34A2B9AE440CFD455E3D8E2936B661B5E46C290E5408532A6B` | 23,220,224 |
-| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `9BAEB6CC6A549C7B35B0CF1F607A124B53E9491293495D62126F09DED533C01B` | 22,367,228 |
+| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `14743A1755DAEDB546CC1B88D127778D7A6926784391982B0C25151A9A52AEB3` | 23,220,224 |
+| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `702156F9E4FB2C70DA626757B14BFFAB0534439CCB30F226F91B241CBBDAECB3` | 22,363,829 |
 
 Sidecar fingerprint (recorded per §3.6 item 4): `target/release/nexus-backend.exe`
-= 20,631,356 bytes, SHA256 `BE5603E19C092C15E671235E57FC662A422455535539FD46B5D5BE67D69B787E`
+= 20,631,060 bytes, SHA256 `D4D0A50890F4998DE523CD14F87DA8130C6CDC570219AAE88A7871F9DE35B82A`
 — byte/hash-identical to the PyInstaller output `backend/dist/nexus-backend.exe`,
-to the staged `binaries/` copy, and to the INSTALLED copy from this build's
-NSIS (unchanged since the task#54 freeze at HEAD `7cae2ab`; supersedes the
-pre-`a1d619c` fingerprint
+to the staged `binaries/` copy, to the MSI-embedded copy (`msiexec /a` proof),
+and to the INSTALLED copy from this build's NSIS (supersedes the pre-`d09e679`
+frozen fingerprint
+`BE5603E19C092C15E671235E57FC662A422455535539FD46B5D5BE67D69B787E`, which in
+turn superseded the pre-`a1d619c`
 `26C289F742A7C16071360A9E9225F6475E44AEDE1D8DBE5B60172591AD42C94F`).
 No-GUI proofs at this commit: the exe sits beside `target/release/nexus.exe`
 (autostart resolution tier 2 path). The durable lever for bundling is
@@ -514,6 +516,28 @@ pids in 0.1 s with port 8000 freed; silent uninstall rc=0 left only the
 pre-existing user-data `nexus.db`. Transcript:
 `docs/evidence/cdp-20260825-redo-tier2.txt`.
 
+**Rebuild from HEAD `a0f7bac` (2026-08-25, task #57):** the shipped artifacts
+predated `d09e679` (the human-authorized revert-of-revert re-landing
+`24d1489`'s periodic browser import), so BOTH the PyInstaller sidecar AND both
+bundles were rebuilt — §3.3 table SUPERSEDED (MSI `14743A17…` = 23,220,224 B,
+NSIS `702156F9…` = 22,363,829 B; new sidecar fingerprint `D4D0A508…` =
+20,631,060 B, byte-identical across dist/staged/MSI-extracted/installed).
+R3 honored: installer-under-test SHA256 recorded in-transcript BEFORE any
+probe. Full tier-(2) ladder GREEN on the NEW NSIS, all non-elevated: silent
+`/S` install rc=0; installed sidecar hash matched exactly; ZERO-env launch
+`/health` healthy at 3.5 s with tier-(2) parentage (bootloader ← shell,
+python child ← bootloader, conhost hwnd=0); CDP live-payload probe on embedded
+bundle `index-D3ISnwYv.js`: populated Dashboard (37 m total, Code.exe 17 m
+48.0%, daily report Sessions7/App switches178) and populated Browser page
+(google.com 607 etc.), in-page `/health` + `/api/v1/settings` both 200 JSON,
+0 errors; 24 s window surveillance violations=0; force-kill reaped all pids
+with port 8000 freed; silent uninstall rc=0 left only pre-existing
+user-data `nexus.db`. Recorded caveat: a first snapshot taken immediately
+after launch showed Dashboard panels in an error state — React Query fired
+before the sidecar reached healthy and exhausted its retries; after a reload
+everything populates. Transcript:
+`docs/evidence/cdp-20260825-d09e679-rebuild-tier2.txt`.
+
 **Post-install custody — STANDING RULES (landed 2026-08-25 per REVIEW
 #398/#399; binding for EVERY future rebuild):**
 
@@ -531,7 +555,8 @@ pre-existing user-data `nexus.db`. Transcript:
    `target/release/nexus.exe`), install-time-rewritten (`D0F32EDD…`, in
    `%LOCALAPPDATA%\Nexus`) — so no cross-stage hash gate exists. The valid
    gates are: (a) sidecar byte-equality everywhere INCLUDING inside the MSI
-   (the sidecar is not patched per-stage; frozen fingerprint `BE5603E1…`), and
+   (the sidecar is not patched per-stage; currently `D4D0A508…`, rebuilt at
+   `a0f7bac` to carry `d09e679`), and
    (b) the behavioral tier-(2) ladder on the installed shell.
 3. **Named blind spot + surveillance false-negative mode.** The sidecar gate
    cannot vouch for the SHELL (it stays frozen across rebuilds by design), and
