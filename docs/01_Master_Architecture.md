@@ -302,6 +302,7 @@ The MVP is complete when a user can:
 | pydantic | 2.5+ | Data validation and serialization |
 | pytest | 8.0+ | Backend testing |
 | uvicorn | 0.29+ | ASGI server |
+| PyInstaller | 6.10+ | BUILD-TIME ONLY tool: packages the backend into a standalone `nexus-backend.exe` Windows sidecar so installers can bundle it (autostart tier 2). Not a runtime dependency; the produced binary stays fully local (loopback bind, no external calls), preserving the local-first rule |
 
 ### AI / Local LLM
 

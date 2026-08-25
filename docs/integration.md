@@ -288,6 +288,59 @@ on the shell mid-run left zero uvicorn processes and port 8000 free within 3 s
 `rootTextSample` and a LIVE API section (health + settings fetch from inside
 the page).
 
+### 3.6 Task #45 scope — bundled backend sidecar (PyInstaller, build-time only)
+
+Problem: autostart tier (2) is unexercised because no installer bundles a
+sidecar and a venv python cannot run args-less next to the desktop exe. Any
+machine without this repo's venv therefore gets the degraded, data-less
+experience even though the shell's autostart logic is proven.
+
+Human-directed work (2026-08-25, tasks #45 / #321 / #323): plan and scope
+here; implementation follows in committed segments.
+
+1. **Build-time packaging** — PyInstaller `--onefile` on a small entry module
+   (`backend/entry_desktop.py`) that runs
+   `uvicorn.run("app.main:app", host="127.0.0.1", port=NEXUS_BACKEND_PORT or 8000)`.
+   Output `dist/nexus-backend.exe`; `build/` + `dist/` gitignored; the binary
+   is never committed.
+2. **Tauri wiring** — copy the exe next to the desktop binary during the build
+   (`beforeBuildCommand` step or bundle config) so resolution tier (2) finds
+   it. Dev flow unchanged: `cargo tauri dev` keeps using the venv backend per
+   §3.4.
+3. **Local-only verification (no GUI)** — direct-run the exe: `/health` 200,
+   loopback bind only (`netstat` shows no non-loopback listeners), no outbound
+   connections, cold start within the shell's 20 s health-wait budget;
+   `NEXUS_DB_PATH` override still honored.
+4. **End-to-end verification** — rebuild installers at the sidecar-bundling
+   commit, refresh the §3.3 SHA256 table (sidecar bytes + hash recorded), then
+   §3.5 probe an installed app launched with ZERO env vars and no venv
+   running: populated Dashboard via live-payload proof.
+
+Size budget: target ≤ 60 MB for the onefile payload (FastAPI+SQLModel+
+uvicorn+psutil+pywin32 typically lands 15–35 MB). Record actual size; if the
+first build blows past budget, re-scope (exclude unused submodules) before
+shipping bloat.
+
+Acceptance criteria (all must hold to close #45):
+
+- Reproducible build from a committed spec/script (not ad-hoc CLI invocations).
+- Direct-run checks of item 3 all pass.
+- Installed app with zero env vars and no venv renders a populated Dashboard
+  (raises goal#2 "exe launches" to *functional* launch per D#1114 — process
+  existence proves nothing, per the #40 lesson).
+- Kill-on-close job object still reaps the packaged exe (force-kill orphan
+  check, port 8000 freed).
+- §3.4 step 2 rewritten: manual venv start becomes fallback documentation, not
+  a prerequisite.
+- Master Architecture §8 amendment landed (done in this commit): PyInstaller
+  is BUILD-TIME ONLY — not a runtime dependency — keeping the AGENTS.md
+  no-new-deps rule intact via documented amendment.
+
+Riders attached to the goal#2 installer touch (agent-b #325): (a) NSIS
+"Uninstall Nexus.lnk" provenance check — disconfirm by inspecting shortcut
+placement on a clean silent install; (b) D#1076 CDP-probe transcript archived
+into the repo once that pass runs.
+
 ## 4. Background Services (lifespan-managed)
 
 `app/main.py::lifespan` starts and cancels both loops:
