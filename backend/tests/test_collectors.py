@@ -227,12 +227,24 @@ def test_analyze_skips_when_nothing_observable(session, user, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.anyio
-async def test_collection_loop_polls_until_cancelled(monkeypatch, tmp_path):
+class _RecordingBrowserCollector:
+    """Test double standing in for the real profile-disk BrowserCollector."""
+
+    def __init__(self, user_id: str):
+        self.user_id = user_id
+        self.calls = 0
+
+    def collect(self, db):
+        self.calls += 1
+        return {"history": 0, "bookmarks": 0}
+
+
+def _patch_loop_dependencies(monkeypatch) -> dict:
+    """Wire fakes for find_default_user/monitors/engine; returns call counts."""
     from app.db import connection as db_connection
     from app.db.models import ActivityEvent as ActivityEventModel
 
-    calls = {"monitor": 0, "analyzer": 0}
+    calls = {"monitor": 0}
 
     class _User:
         id = "u-loop"
@@ -249,7 +261,7 @@ async def test_collection_loop_polls_until_cancelled(monkeypatch, tmp_path):
             self.user_id = user_id
 
         def analyze(self, db):
-            calls["analyzer"] += 1
+            pass
 
     monkeypatch.setattr(am, "find_default_user", lambda db: _User())
     monkeypatch.setattr(am, "ApplicationMonitor", _RecordingMonitor)
@@ -258,6 +270,14 @@ async def test_collection_loop_polls_until_cancelled(monkeypatch, tmp_path):
     monkeypatch.setattr(wa, "WindowAnalyzer", _RecordingAnalyzer)
     monkeypatch.setattr(db_connection, "get_engine", lambda: None)
     monkeypatch.setattr(ActivityEventModel, "__table__", ActivityEventModel.__table__, raising=False)
+    return calls
+
+
+@pytest.mark.anyio
+async def test_collection_loop_polls_until_cancelled(monkeypatch, tmp_path):
+    calls = _patch_loop_dependencies(monkeypatch)
+    browser = _RecordingBrowserCollector("u-loop")
+    monkeypatch.setattr(am, "BrowserCollector", lambda user_id: browser)
 
     task = asyncio.create_task(am.run_collection_loop(interval_seconds=0.01))
     await asyncio.sleep(0.08)
@@ -266,4 +286,75 @@ async def test_collection_loop_polls_until_cancelled(monkeypatch, tmp_path):
         await task
 
     assert calls["monitor"] >= 1
-    assert calls["analyzer"] >= 1
+    assert browser.calls >= 1
+
+
+@pytest.mark.anyio
+async def test_collection_loop_imports_browser_once_per_interval(monkeypatch):
+    calls = _patch_loop_dependencies(monkeypatch)
+    browser = _RecordingBrowserCollector("u-loop")
+    monkeypatch.setattr(am, "BrowserCollector", lambda user_id: browser)
+
+    original_interval = am.BROWSER_IMPORT_INTERVAL_SECONDS
+    am.BROWSER_IMPORT_INTERVAL_SECONDS = 600.0
+    try:
+        task = asyncio.create_task(am.run_collection_loop(interval_seconds=0.01))
+        await asyncio.sleep(0.1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        am.BROWSER_IMPORT_INTERVAL_SECONDS = original_interval
+
+    # First pass fires immediately; nothing else inside a long interval even
+    # though focus polling ran many times.
+    assert browser.calls == 1
+    assert calls["monitor"] > 5
+
+
+@pytest.mark.anyio
+async def test_collection_loop_reimports_browser_after_interval(monkeypatch):
+    calls = _patch_loop_dependencies(monkeypatch)
+    browser = _RecordingBrowserCollector("u-loop")
+    monkeypatch.setattr(am, "BrowserCollector", lambda user_id: browser)
+
+    original_interval = am.BROWSER_IMPORT_INTERVAL_SECONDS
+    am.BROWSER_IMPORT_INTERVAL_SECONDS = 0.04
+    try:
+        task = asyncio.create_task(am.run_collection_loop(interval_seconds=0.01))
+        await asyncio.sleep(0.15)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        am.BROWSER_IMPORT_INTERVAL_SECONDS = original_interval
+
+    assert browser.calls >= 2
+
+
+@pytest.mark.anyio
+async def test_collection_loop_browser_failure_does_not_stop_focus_polling(monkeypatch):
+    calls = _patch_loop_dependencies(monkeypatch)
+
+    class _FailingBrowserCollector(_RecordingBrowserCollector):
+        def collect(self, db):
+            self.calls += 1
+            raise RuntimeError("places.sqlite locked")
+
+    browser = _FailingBrowserCollector("u-loop")
+    monkeypatch.setattr(am, "BrowserCollector", lambda user_id: browser)
+
+    original_interval = am.BROWSER_IMPORT_INTERVAL_SECONDS
+    am.BROWSER_IMPORT_INTERVAL_SECONDS = 600.0
+    try:
+        task = asyncio.create_task(am.run_collection_loop(interval_seconds=0.01))
+        await asyncio.sleep(0.1)
+        assert not task.done(), "loop died after browser import failure"
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        am.BROWSER_IMPORT_INTERVAL_SECONDS = original_interval
+
+    assert browser.calls == 1, "failed import must back off a full interval"
+    assert calls["monitor"] > 5
