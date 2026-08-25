@@ -135,7 +135,8 @@ npm run dev  # Vite dev server on 127.0.0.1:5173
 npm run tauri dev  # Run as desktop app
 
 # Tests — PINNED backend interpreter: bare `pytest` is NOT on PATH (recurring SITREP false-FAIL).
-# Always invoke via the pinned python.exe from the repo root; do NOT rely on `pytest` or `python` resolving.
-C:/Python314/python.exe -m pytest -v --cov=app --rootdir=backend -c backend/pytest.ini backend/tests
+# Run from the repo root. Config lives in backend/pyproject.toml [tool.pytest.ini_options] (no pytest.ini);
+# rootdir auto-resolves to backend/. Fallback (slower): C:/Python314/python.exe -m pytest -v --cov=app backend/tests
+backend/.venv/Scripts/python.exe -m pytest -v --cov=app backend/tests
 cd frontend && vitest run
 ```
