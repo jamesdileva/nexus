@@ -87,13 +87,19 @@ Verified headless on 2026-08-24: `npm run tauri -- build` runs the full chain �
 (`target/release/nexus.exe`), then bundling produced both Windows installers:
 `bundle/msi/Nexus_0.1.0_x64_en-US.msi` (WiX) and
 `bundle/nsis/Nexus_0.1.0_x64-setup.exe` (NSIS). Installing/launching those
-installers still needs a GUI session. Installer SHA256 (build of 2026-08-24,
-commit `fafadae`):
+installers still needs a GUI session. The bare release binary itself was
+launch-verified headless on 2026-08-24 (automated `Start-Process` → window-handle
+poll): `target/release/nexus.exe` stayed alive and showed a native window titled
+`Nexus`; the process was then stopped cleanly with no leftovers. Running the
+packaged installers end-to-end remains the last human gate. Installer SHA256
+(rebuild of 2026-08-24; note WiX/NSIS embed build timestamps, so installer bytes
+are NOT reproducible across rebuilds — treat these as per-build fingerprints;
+MSI size is stable, NSIS size varies slightly):
 
 | Artifact | SHA256 | Bytes |
 | --- | --- | --- |
-| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `F1981D11DCECA4C17C6BCD614DF07F8FBB130A63F73C1AE3E3AD7453FB2C7E82` | 2,805,760 |
-| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `5565570ACE7F3C57C9AAE3FD8EC4F3C448C81E8D37763DDB41B9B0652685C182` | 1,881,549 |
+| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `9FC27370AFF199DD0209F2BBF55F6BF4E460F53A75570EB0E986B7808896A6FD` | 2,805,760 |
+| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `FA3AE83E26C077B9E07A0F0EC76F4B0D7491CB3670B928DA075CF47356A2E7E2` | 1,882,877 |
  A packaged renderer loads from `file://`,
 producing `Origin: null` — already an allowed CORS origin in `app/main.py`.
 The backend must be launched separately (or bundled as a sidecar process);
