@@ -542,6 +542,16 @@ after launch showed Dashboard panels in an error state — React Query fired
 before the sidecar reached healthy and exhausted its retries; after a reload
 everything populates. Transcript:
 `docs/evidence/cdp-20260825-d09e679-rebuild-tier2.txt`.
+**FIXED at HEAD (2026-08-25, board task #59):** the app now gates itself on a
+backend-readiness probe instead of firing queries blind. `useBackendHealth`
+(`frontend/src/hooks/useBackendHealth.ts`) polls `/health` every 1 s for up to
+20 s (matching the shell's sidecar health-wait); `App` renders only a
+`Connecting to the local Nexus service…` status until the probe succeeds, so
+no React Query / context fetch starts before the sidecar answers. If the
+service is still absent when the wait expires, the app renders normally and
+sections fall back to their existing graceful `Could not load ...` states.
+Bundles built before this change still exhibit the race; a rebuild is needed
+for the fix to ship in installers.
 
 **Post-install custody — STANDING RULES (landed 2026-08-25 per REVIEW
 #398/#399; binding for EVERY future rebuild):**

@@ -1,6 +1,11 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app';
+import { useBackendHealth } from './hooks/useBackendHealth';
+
+vi.mock('./hooks/useBackendHealth');
+
+const mockHealth = vi.mocked(useBackendHealth);
 
 vi.mock('./api/activity', async () => {
   const actual =
@@ -37,6 +42,16 @@ vi.mock('./api/activity', async () => {
 describe('App', () => {
   beforeEach(() => {
     window.history.pushState({}, '', '/');
+    mockHealth.mockReturnValue({ ready: true, waiting: false });
+  });
+
+  it('holds data routes behind a connecting status until the backend is ready', () => {
+    mockHealth.mockReturnValue({ ready: false, waiting: true });
+    render(<App />);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Connecting to the local Nexus service',
+    );
+    expect(screen.queryByText('Total time today')).not.toBeInTheDocument();
   });
 
   it('renders the dashboard route with live data', async () => {

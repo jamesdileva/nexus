@@ -4,6 +4,7 @@ import { ActivityProvider } from './contexts/ActivityContext';
 import { BehaviorProvider } from './contexts/BehaviorContext';
 import { BrowserProvider } from './contexts/BrowserContext';
 import { RecommendationProvider } from './contexts/RecommendationContext';
+import { useBackendHealth } from './hooks/useBackendHealth';
 import AppRoutes from './routes';
 
 const queryClient = new QueryClient({
@@ -16,6 +17,16 @@ const queryClient = new QueryClient({
 });
 
 function App() {
+  const { ready, waiting } = useBackendHealth();
+
+  if (!ready && waiting) {
+    return (
+      <div role="status">
+        <p>Connecting to the local Nexus service…</p>
+      </div>
+    );
+  }
+
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserProvider>
