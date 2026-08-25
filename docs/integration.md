@@ -114,18 +114,19 @@ are now fully verified (2026-08-25, §3.4 execution record — NSIS exercised fo
 the first time); this section's packaging gate is closed.** Path note: every `target/…` path in this section resolves under
 `frontend/src-tauri/` (e.g. `target/release/nexus.exe` =
 `frontend/src-tauri/target/release/nexus.exe`). Installer SHA256
-(current rebuild of 2026-08-25 at HEAD `4d7d87b`, task #55 — supersedes the
-task#54 pair `9A5FCDF4…` MSI / `CD2FA468…` NSIS; note WiX/NSIS embed build
-timestamps, so installer bytes are NOT reproducible across rebuilds — treat
-these as per-build fingerprints; both payloads embed the UNCHANGED frozen
-sidecar `BE5603E1…` carrying the Task#42 per-visit/WAL collector fix from
-`a1d619c`; the desktop shell itself now carries the CREATE_NO_WINDOW
-sidecar-spawn fix from `4d7d87b`):
+(redo rebuild of 2026-08-25 at HEAD `9b7a28a` — supersedes BOTH the task#54
+pair `9A5FCDF4…` MSI / `CD2FA468…` NSIS AND the void task#55 pair
+`C448AE47…`/`5FF9BA70…`, whose custody claim failed forensic re-extraction;
+note WiX/NSIS embed build timestamps, so installer bytes are NOT reproducible
+across rebuilds — treat these as per-build fingerprints; both payloads embed
+the UNCHANGED frozen sidecar `BE5603E1…` carrying the Task#42 per-visit/WAL
+collector fix from `a1d619c`; the desktop shell itself now carries the
+CREATE_NO_WINDOW sidecar-spawn fix from `4d7d87b`):
 
 | Artifact | SHA256 | Bytes |
 | --- | --- | --- |
-| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `C448AE4766B129BAE1ACB0605C21760E0A2FA1083BCF95DDA3F2A2BD8CF5FA69` | 23,220,224 |
-| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `5FF9BA70040B62147A783475C72921147782EC2A059E18A07E34E6655719C554` | 22,364,188 |
+| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `3FEE099C7DCB1F34A2B9AE440CFD455E3D8E2936B661B5E46C290E5408532A6B` | 23,220,224 |
+| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `9BAEB6CC6A549C7B35B0CF1F607A124B53E9491293495D62126F09DED533C01B` | 22,367,228 |
 
 Sidecar fingerprint (recorded per §3.6 item 4): `target/release/nexus-backend.exe`
 = 20,631,356 bytes, SHA256 `BE5603E19C092C15E671235E57FC662A422455535539FD46B5D5BE67D69B787E`
@@ -471,6 +472,36 @@ errors/exceptions; force-kill orphan check reaped both sidecar pids in 0.7 s
 residue only); silent `/S` uninstall rc=0 left only the pre-existing
 user-data `nexus.db`. Transcript:
 `docs/evidence/cdp-20260825-cnw-tier2.txt`.
+
+**CORRECTION — redo of the task #55 rebuild (2026-08-25, same HEAD
+`9b7a28a`):** the paragraph above was committed on a false custody premise.
+Post-commit forensic re-extraction (`msiexec /a`) showed that its MSI embedded
+shell `7272E48B…` instead of the claimed `FA734614…` release exe: the
+installers it tested were stale, did NOT carry `4d7d87b`, and its tier-(2)
+result is VOID for shipped-artifact provenance (`cdp-20260825-cnw-tier2.txt`
+now carries an explicit SUPERSEDED/VOID header). A fresh build from the same
+HEAD produced the §3.3 table above (MSI `3FEE099C…`, NSIS `9BAEB6CC…`).
+Forensic discovery that reframes custody gates: tauri patches bundle-type
+information INTO `nexus.exe` per bundle target ("Patching … msi", then
+"Patching … nsis"), and the NSIS installer rewrites the exe once more at
+extraction time — one build therefore yields THREE same-size (8,313,856 B)
+differently-hashed shell variants (msi-patched `85FD950F…` inside the MSI,
+nsis-patched `6CBADAAD…` on disk, install-time `D0F32EDD…` in
+`%LOCALAPPDATA%\Nexus`). None equals the stale `7272E48B…`; byte-equality
+across stages is impossible by design and cannot serve as a custody gate —
+hash gates must be bundle-to-extracted or behavioral. The decisive proof here
+is behavioral: the full tier-(2) ladder was re-run against the NEW NSIS (its
+SHA256 recorded in-transcript): silent `/S` install rc=0; ZERO-env launch
+`/health` healthy 0.5 s; pid→Process.Path + parent-chain attribution settling
+the dual-sidecar pattern (onefile bootloader ← shell pid, python child ←
+bootloader); 24 s window surveillance found every conhost/nexus-backend at
+hwnd=0 with the Nexus main window the only visible window — CREATE_NO_WINDOW
+behaviorally proven ON THE INSTALLED SHELL of the shipped NSIS (violations=0
+now VALID); CDP live-payload probe populated Dashboard, `/health` +
+`/api/v1/settings` both 200 JSON, 0 errors; force-kill reaped both sidecar
+pids in 0.1 s with port 8000 freed; silent uninstall rc=0 left only the
+pre-existing user-data `nexus.db`. Transcript:
+`docs/evidence/cdp-20260825-redo-tier2.txt`.
 
 Size budget: target ≤ 60 MB for the onefile payload (FastAPI+SQLModel+
 uvicorn+psutil+pywin32 typically lands 15–35 MB). Record actual size; if the

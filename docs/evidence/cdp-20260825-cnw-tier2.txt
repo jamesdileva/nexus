@@ -1,4 +1,16 @@
-﻿=== tier-2 CNW probe @ HEAD 4d7d87b (CREATE_NO_WINDOW shipped) ===
+﻿*** SUPERSEDED / VOID (2026-08-25) — DO NOT CITE AS EVIDENCE ***
+Post-commit forensic re-extraction proved the installers this run tested
+(MSI C448AE47.., NSIS 5FF9BA70..) embedded shell 7272E48B71EBFA79.. instead of
+the FA734614.. release exe attributed to them below: the artifacts under test
+were STALE and did NOT carry HEAD 4d7d87b, so the "console-window violations:
+0" result is VOID for shipped-artifact provenance, and the CUSTODY section's
+implication that these hashes describe a verified 4d7d87b build is FALSE for
+the MSI/NSIS pair (the sidecar BE5603E1.. line remains correct). Committed at
+9b7a28a before this was known. Superseded by
+docs/evidence/cdp-20260825-redo-tier2.txt (fresh rebuild from the same HEAD +
+verified tier-(2) ladder against the new NSIS).
+
+=== tier-2 CNW probe @ HEAD 4d7d87b (CREATE_NO_WINDOW shipped) ===
 port 8000 pre-launch: free
 launched installed shell pid=18360
 /health healthy=True after 0.1s body={"status":"healthy"}

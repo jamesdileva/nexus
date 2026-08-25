@@ -1,0 +1,56 @@
+=== tier-2 REDO probe @ HEAD 9b7a28a ===
+Supersedes docs/evidence/cdp-20260825-cnw-tier2.txt, whose result is VOID for
+shipped artifacts (see that file's SUPERSEDED/VOID header).
+
+WHY REDO: the 9b7a28a pair (MSI C448AE47.. / NSIS 5FF9BA70..) was never proven
+to carry its own build's shell. Post-commit forensic re-extraction (msiexec /a)
+showed that MSI embedding shell 7272E48B71EBFA79.. != its claimed FA734614..
+release exe => the installers under test were STALE, did NOT carry 4d7d87b,
+and that transcript's "console-window violations: 0" tested nothing shipped.
+
+FRESH BUILD (same HEAD 9b7a28a; ghost sweep clean: procs-left=0, port8000 free):
+npm run tauri -- build chained stage-sidecar/tsc+vite(index-D3ISnwYv.js)/cargo
+release 36.07s/both bundles. MSI mtime 08:21:49, NSIS mtime 08:22:06.
+
+=== CUSTODY (this run) ===
+MSI    3FEE099C7DCB1F34A2B9AE440CFD455E3D8E2936B661B5E46C290E5408532A6B  23220224 B
+NSIS   9BAEB6CC6A549C7B35B0CF1F607A124B53E9491293495D62126F09DED533C01B  22367228 B
+shell target\release\nexus.exe         6CBADAAD8601D03ECF907980D4E744E42DA27F85ED888F4FA28E13BC549A6677  8313856 B (nsis-patched, final on-disk)
+shell MSI-extracted (msiexec /a rc=0)  85FD950FC11D08BDC3B87F4EABD7729C88FB650111874744094B215CFE7E5685  8313856 B (msi-patched variant)
+shell NSIS-installed                   D0F32EDD2B6F35673C9D753F6A719CDB9689D95B806496BF8EF6368D1D43C86B  8313856 B (rewritten AGAIN at install time)
+sidecar dist/staged/release + MSI-extracted + installed ALL =
+       BE5603E19C092C15E671235E57FC662A422455535539FD46B5D5BE67D69B787E  20631356 B (frozen task#54 fingerprint)
+
+R1 ADAPTATION (discovery): tauri patches bundle-type info INTO nexus.exe per
+bundle target ("Patching ... msi", then "Patching ... nsis") and the NSIS
+installer rewrites the exe once more during extraction, so ONE build yields
+THREE same-size (8,313,856 B) differently-hashed shell variants. Byte-equality
+between embedded/installed shells and target\release\nexus.exe is therefore
+impossible BY DESIGN and cannot be the custody gate. Gates actually applied:
+(a) all three variants != stale 7272E48B71EBFA79..; (b) identical sizes;
+(c) sidecar byte-exact everywhere incl. INSIDE the MSI (msiexec /a proof);
+(d) decisive BEHAVIORAL proof on the installed shell below.
+
+=== LADDER vs NEW NSIS (installer-under-test SHA256 = 9BAEB6CC.. above; R3) ===
+silent /S install rc=0; HKCU uninstall key present=True
+port 8000 pre-launch: free
+launched installed shell pid=3508 path=C:\Users\j\AppData\Local\Nexus\nexus.exe ppid=8652 (launcher)
+/health healthy=True after 0.5s body={"status":"healthy"}
+PID->Process.Path ATTRIBUTION (settles the dual-sidecar pids question):
+  8420  nexus-backend.exe  ppid=3508  C:\Users\j\AppData\Local\Nexus\nexus-backend.exe   (PyInstaller ONEFILE BOOTLOADER <- shell)
+  23448 nexus-backend.exe  ppid=8420 C:\Users\j\AppData\Local\Nexus\nexus-backend.exe   (python CHILD <- bootloader)
+  20844 conhost.exe        ppid=8420 C:\WINDOWS\system32\conhost.exe                    (bootloader console host, hwnd=0 throughout)
+WINDOW SURVEILLANCE 24s / 12 samples: every conhost/nexus-backend hwnd=0 at
+every sample; only visible window in app tree = Nexus main window (pid 3508,
+hwnd 5769698). console-window violations: 0 -- CREATE_NO_WINDOW behaviorally
+proven ON THE INSTALLED SHELL of the shipped NSIS (now a VALID result).
+CDP probe :9222: embedded bundle http://tauri.localhost/assets/index-D3ISnwYv.js
+rootChildCount=2; populated Dashboard ("Total time today18m", top app Code.exe
+6m 37.6%, daily report 2026-08-25 Sessions3 App switches79); LIVE API /health
+200 {"status":"healthy"}, /api/v1/settings 200 {"permissions":{},
+"observation_days":14,"ai_enabled":true}; ERRORS (0)
+force-kill orphan check: Stop-Process -Force sidecar pids 8420,23448 (+shell)
+-> reaped in 0.1s left=0; port 8000 listener afterwards: none
+silent uninstall rc=0 (template uninstaller name: %LOCALAPPDATA%\Nexus\uninstall.exe);
+HKCU key removed=True; user Start Menu lnk removed=True;
+%LOCALAPPDATA%\Nexus remaining: nexus.db (pre-existing user data only)
