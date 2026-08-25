@@ -125,24 +125,25 @@ are now fully verified (2026-08-25, §3.4 execution record — NSIS exercised fo
 the first time); this section's packaging gate is closed.** Path note: every `target/…` path in this section resolves under
 `frontend/src-tauri/` (e.g. `target/release/nexus.exe` =
 `frontend/src-tauri/target/release/nexus.exe`). Installer SHA256
-(Task#59 startup-gate rebuild of 2026-08-25 at HEAD `eeedbfc` — supersedes the
-d09e679-carrying pair `14743A17…`/`702156F9…` @ `a0f7bac` AND every earlier
-pair; note WiX/NSIS embed build timestamps, so installer bytes are NOT
-reproducible across rebuilds — treat these as per-build fingerprints; backend
-code is UNCHANGED since `d09e679` (periodic browser import), so both payloads
-embed the SAME sidecar `D4D0A508…` — no sidecar rebuild; the renderer is the
-new vite bundle `index-WVk5AxZb.js`, whose App gates all data queries on
-`/health` before mounting; the desktop shell continues to carry the
-CREATE_NO_WINDOW sidecar-spawn fix from `4d7d87b`. **PROVISIONAL installer
-set** per the task#62 decision on REVIEW #425 (option A): shipped early so
-the Task#59 gate gets tier-2 validation NOW; any FE landing after this commit
-(#63 spacing, #58 Dark Mode) SUPERSEDES this pair — a human GUI pass may only
-target artifacts whose SHA256-manifest commit == current HEAD.):
+(#63+#58-carrying rebuild of 2026-08-25 at HEAD `30dea29` — supersedes the
+PROVISIONAL Task#59 pair `F2297E7D…`/`7FDA1AFF…` @ `eeedbfc` AND every earlier
+pair, paying the supersession that decision recorded; note WiX/NSIS embed build
+timestamps, so installer bytes are NOT reproducible across rebuilds — treat
+these as per-build fingerprints; backend code is UNCHANGED since `d09e679`
+(periodic browser import), so both payloads embed the SAME sidecar `D4D0A508…`
+— no sidecar rebuild; the renderer is the new vite bundle `index-CJ-XDSVZ.js`,
+which keeps the `eeedbfc` `/health` startup gate AND carries the two
+post-`eeedbfc` FE landings (#63 shell spacing, #58 Dark Mode: `data-theme`
+attribute + `nexus-theme` localStorage key + Settings ThemeToggle, tokens in
+`theme.css`, FOUC guard in `index.html`); the desktop shell continues to carry
+the CREATE_NO_WINDOW sidecar-spawn fix from `4d7d87b`. No longer provisional:
+at THIS docs commit the SHA256-manifest commit == current HEAD, so the human
+GUI pass may target exactly these artifacts.):
 
 | Artifact | SHA256 | Bytes |
 | --- | --- | --- |
-| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `F2297E7D0B514CCC31613E9DF444C8E65D99EE40C5802AA4735869420BBB0A95` | 23,220,224 |
-| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `7FDA1AFFD07D3871124F45E7234BA30383DB186B365CD39E180A2959F51CE5A9` | 22,364,600 |
+| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `70E81AFC5BEB18A4EFD7BA2D00CC85D44E2360CBD822505723A3003799871DC7` | 23,224,320 |
+| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `C42E7F259E037801E996771C8C3D0AA767FC1FD614A9916CA9E383B060CCD0FF` | 22,365,557 |
 
 Sidecar fingerprint (recorded per §3.6 item 4): `target/release/nexus-backend.exe`
 = 20,631,060 bytes, SHA256 `D4D0A50890F4998DE523CD14F87DA8130C6CDC570219AAE88A7871F9DE35B82A`
@@ -158,6 +159,16 @@ byte-identical across `backend/dist` == staged `binaries/` ==
 `target/release` == INSTALLED NSIS copy (custody gate in transcript
 `docs/evidence/cdp-20260825-eeedbfc-rebuild-tier2.txt`; the `msiexec /a`
 embedded-copy proof stands from the `a0f7bac` generation).
+At the `30dea29` rebuild it was re-verified again, now across ALL five
+locations including the MSI-embedded copy (`msiexec /a`) and the installed
+NSIS copy — custody gate in transcript
+`docs/evidence/cdp-20260825-30dea29-rebuild-tier2.txt`, where the full
+tier-(2) ladder also ran GREEN on the new pair (first-paint populated
+Dashboard with zero error panels; #58 dark-mode toggle round-trip proven
+in-page: `data-theme` light→dark→light, localStorage `nexus-theme`
+persists, tokens flip to the exact `theme.css` dark values; 1846-sample
+console-window surveillance violations=0; force-kill reaped all pids;
+clean silent uninstall).
 No-GUI proofs at this commit: the exe sits beside `target/release/nexus.exe`
 (autostart resolution tier 2 path). The durable lever for bundling is
 `frontend/src-tauri/tauri.conf.json` (`bundle.externalBin` + the staged

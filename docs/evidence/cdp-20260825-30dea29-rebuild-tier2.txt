@@ -1,0 +1,77 @@
+=== tier-2 probe @ HEAD 30dea29 — bundle rebuilt to carry #63 spacing + #58 Dark Mode ===
+Date: 2026-08-25. Supersedes the PROVISIONAL Task#59 pair (MSI F2297E7D.. /
+NSIS 7FDA1AFF.. @ HEAD eeedbfc): those shipped artifacts PREDATE 30dea29 by
+explicit decision on REVIEW #425 (option A) — any FE landing after eeedbfc
+(#63 spacing, #58 Dark Mode) supersedes that installer set. This rebuild pays
+that supersession: the renderer is now vite bundle index-CJ-XDSVZ.js
+(index-ByBhi95D.css), carrying BOTH post-eeedbfc FE landings.
+
+WHY NO SIDECAR REBUILD: backend code unchanged since d09e679 (periodic browser
+import). Frozen fingerprint D4D0A508.. re-verified byte-identical across
+backend/dist == staged binaries == target/release == INSTALLED NSIS copy ==
+MSI-embedded copy (msiexec /a, below). Vite output changed
+index-WVk5AxZb.js -> index-CJ-XDSVZ.js; Rust shell recompiled unchanged in
+behavior. Build green in ONE pass this time (ghost sweep BEFORE build, lesson
+from eeedbfc applied).
+
+=== CUSTODY (recorded BEFORE any probe, R3 standing rule) ===
+MSI    70E81AFC5BEB18A4EFD7BA2D00CC85D44E2360CBD822505723A3003799871DC7  23224320 B
+NSIS   C42E7F259E037801E996771C8C3D0AA767FC1FD614A9916CA9E383B060CCD0FF  22365557 B
+shell target\release\nexus.exe on disk after bundling (nsis-patched variant)
+       23B8F954A7DAEC5EB7217A9DB4F23F73ABD679C28FC814A9C2D9F8AF908DE7D0   8314880 B
+sidecar dist == staged == release ALL =
+       D4D0A50890F4998DE523CD14F87DA8130C6CDC570219AAE88A7871F9DE35B82A   20631060 B
+
+Per the standing three-same-size-shell-variants design note: cross-stage shell
+byte-equality is impossible BY DESIGN; valid gates = sidecar frozen-correct
+everywhere incl. INSIDE the MSI + behavioral ladder (both PASS below).
+
+=== LADDER vs NEW NSIS (installer-under-test SHA256 = C42E7F25.. above; R3) ===
+ghost sweep before build AND before install: 0 nexus* procs; port 8000 free
+silent /S install rc=0; HKCU uninstall key present=True (Nexus 0.1.0)
+installed sidecar hash == D4D0A508.. EXACTLY 20,631,060 B (custody gate PASS)
+msiexec /a rc=0; MSI-embedded <ext>\PFiles\Nexus\nexus-backend.exe ==
+       D4D0A508.. EXACTLY 20,631,060 B (R1-intent gate PASS inside the MSI)
+ZERO-env launch (no NEXUS_* overrides), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+=--remote-debugging-port=9222; launched installed shell pid=16320
+/health healthy after 2590ms body={"status":"healthy"}
+PID->parent attribution: 7848 nexus-backend.exe ppid=16320 (PyInstaller ONEFILE
+BOOTLOADER <- shell); 23332 nexus-backend.exe ppid=7848 (python CHILD <- bootloader)
+
+=== FIRST-PAINT SNAPSHOT (early CDP eval, NO Page.navigate reload) ===
+cdpTargetUrl http://tauri.localhost/; embedded bundle
+http://tauri.localhost/assets/index-CJ-XDSVZ.js (THIS build's output)
+rootChildCount=2; readyState=complete; couldNotLoadPanels=0
+Dashboard FULLY populated on FIRST PAINT - Total time today 1h 12m; top apps
+Code.exe 19m (27.3%), firefox.exe 16m (23.3%), Antfarm.exe 13m, RuneLite.exe
+12m; observation Day 0 of 14.
+in-page /health 200 {"status":"healthy"}; /api/v1/settings 200
+{"permissions":{},"observation_days":14,"ai_enabled":true}
+exceptionsDuringEval: [] ; Runtime.exceptionThrown events during session: none
+
+=== TASK#58 DARK MODE VERIFIED IN THE SHIPPED ARTIFACT ===
+First-paint theme state: data-theme="light" (default), localStorage
+nexus-theme=null, --nexus-bg=#f5f6f8 / --nexus-fg=#1f2430 (= light tokens,
+byte-for-byte per theme.css -> default render unchanged).
+Settings toggle round-trip via CDP (pushState + popstate to /settings):
+before : data-theme=light stored=null label="Switch to dark mode" bg=#f5f6f8
+click  : data-theme=DARK  stored="dark" label="Switch to light mode"
+         --nexus-bg=#171a21 --nexus-fg=#e8eaf0 (exact dark tokens)
+restore: data-theme=light stored="light" (round-trip proven both ways)
+NOTE (residue, recorded honestly): the restore click PERSISTS "light" into
+localStorage (null before), because setTheme always writes the key. Value equals
+the default so behavior is identical; noted as cosmetic residue of probing.
+
+WINDOW SURVEILLANCE 24s / 1846 proc-samples (conhost + nexus-backend): every
+hwnd=0; console-window violations: 0 (CREATE_NO_WINDOW holds on the new pair)
+force-kill orphan check: Stop-Process -Force 16320 (shell only) -> left=0 within
+3s (bootloader 7848 + child 23332 reaped by kill-on-close job object);
+port 8000 listener afterwards: none (freed)
+silent uninstall rc=0 via INSTALLED uninstall.exe /S; HKCU key removed=True;
+user Start Menu lnk removed=True; %LOCALAPPDATA%\Nexus remaining: nexus.db only
+(pre-existing user data, now 2846720 B); nexus procs after uninstall: 0
+
+=== VERDICT ===
+Full tier-(2) ladder GREEN against the NEW NSIS carrying #63+#58. The human GUI
+pass gate ("manifest commit == current HEAD") becomes satisfiable at THIS docs
+commit: integration.md section 3.3 table = these exact hashes @ HEAD 30dea29.
