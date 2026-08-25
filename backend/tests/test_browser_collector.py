@@ -18,6 +18,7 @@ from app.services.collector.browser_collector import (
     extract_domain,
     extract_search_query,
 )
+from app.services.collector.browser_collector import _copy_open, _open_readonly
 
 
 def _utcnow() -> datetime:
@@ -397,3 +398,128 @@ class TestApiEndpoints:
             "/api/v1/browser/domains/top?limit=1"
         )
         assert len(response.json()["domains"]) == 1
+
+
+class TestPerVisitGranularity:
+    """Task#42: one stored event per actual visit row, not per URL."""
+
+    def _chromium_with_visits(self, tmp_path: Path) -> Path:
+        profile = tmp_path / "Chrome" / "User Data" / "Default"
+        profile.mkdir(parents=True)
+        now = _utcnow()
+        connection = sqlite3.connect(profile / "History")
+        connection.execute(
+            "CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, title TEXT, "
+            "visit_count INTEGER, last_visit_time INTEGER)"
+        )
+        connection.execute(
+            "INSERT INTO urls VALUES (1, ?, ?, 2, ?)",
+            (
+                "https://github.com/nexus/repo",
+                "nexus repo",
+                _chrome_ts(now - timedelta(hours=1)),
+            ),
+        )
+        connection.execute(
+            "CREATE TABLE visits (id INTEGER PRIMARY KEY, url INTEGER, "
+            "visit_time INTEGER)"
+        )
+        connection.executemany(
+            "INSERT INTO visits VALUES (?,?,?)",
+            [
+                (1, 1, _chrome_ts(now - timedelta(hours=5))),
+                (2, 1, _chrome_ts(now - timedelta(hours=1))),
+            ],
+        )
+        connection.commit()
+        connection.close()
+        return profile
+
+    def test_chromium_stores_each_visit_row(
+        self, user: User, tmp_path: Path, session: Session
+    ) -> None:
+        profile = self._chromium_with_visits(tmp_path)
+        collector = BrowserCollector(user.id, profile_dirs=[profile])
+        assert collector.collect_history(session, days=7) == 2
+        stamps = sorted(
+            row.timestamp.isoformat()
+            for row in session.exec(select(BrowserEvent)).all()
+        )
+        assert len(stamps) == 2 and len(set(stamps)) == 2
+
+    def test_firefox_stores_each_visit_row(
+        self, user: User, firefox_profile: Path, session: Session
+    ) -> None:
+        now = _utcnow()
+        connection = sqlite3.connect(firefox_profile / "places.sqlite")
+        connection.execute(
+            "CREATE TABLE moz_historyvisits (id INTEGER PRIMARY KEY, "
+            "from_visit INTEGER, place_id INTEGER, visit_date INTEGER)"
+        )
+        connection.executemany(
+            "INSERT INTO moz_historyvisits VALUES (?,?,?,?)",
+            [
+                (1, 0, 1, _unix_us(now - timedelta(hours=6))),
+                (2, 0, 1, _unix_us(now - timedelta(hours=3))),
+                (3, 0, 99, _unix_us(now - timedelta(minutes=5))),
+            ],
+        )
+        connection.commit()
+        connection.close()
+        collector = BrowserCollector(user.id, profile_dirs=[firefox_profile])
+        # place_id 99 joins to no moz_places row -> dropped; two real visits.
+        assert collector.collect_history(session, days=7) == 2
+        domains = [row.domain for row in session.exec(select(BrowserEvent)).all()]
+        assert domains.count("wikipedia.org") == 2
+
+    def test_urls_fallback_without_visits_table(
+        self, user: User, chromium_profile: Path, session: Session
+    ) -> None:
+        collector = BrowserCollector(user.id, profile_dirs=[chromium_profile])
+        assert collector.collect_history(session, days=7) == 2
+
+    def test_per_visit_dedup_across_runs(
+        self, user: User, tmp_path: Path, session: Session
+    ) -> None:
+        profile = self._chromium_with_visits(tmp_path)
+        collector = BrowserCollector(user.id, profile_dirs=[profile])
+        assert collector.collect_history(session, days=7) == 2
+        assert collector.collect_history(session, days=7) == 0
+
+
+class TestLockedDatabaseCopy:
+    """Task#42: temp copies of locked databases must include WAL content."""
+
+    def test_copy_open_recovers_uncheckpointed_wal_rows(
+        self, tmp_path: Path
+    ) -> None:
+        db_path = tmp_path / "places.sqlite"
+        writer = sqlite3.connect(db_path)
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("CREATE TABLE t (v TEXT)")
+        writer.execute("INSERT INTO t VALUES ('wal-row')")
+        writer.commit()  # row lives only in the -wal file until checkpoint
+        try:
+            recovered = _copy_open(db_path)
+            try:
+                assert (
+                    recovered.execute("SELECT v FROM t").fetchone()[0]
+                    == "wal-row"
+                )
+            finally:
+                recovered.close()
+        finally:
+            writer.close()
+
+    def test_open_readonly_reads_committed_data(self, tmp_path: Path) -> None:
+        db_path = tmp_path / "History"
+        writer = sqlite3.connect(db_path)
+        writer.execute("CREATE TABLE t (v TEXT)")
+        writer.execute("INSERT INTO t VALUES ('row')")
+        writer.commit()
+        writer.close()
+        connection = _open_readonly(db_path)
+        try:
+            assert connection.execute("SELECT v FROM t").fetchone()[0] == "row"
+        finally:
+            connection.close()

@@ -116,6 +116,22 @@ def _browser_label(profile_dir: Path) -> str:
     return "browser.exe"
 
 
+def _copy_open(db_path: Path) -> sqlite3.Connection:
+    """Open a temp copy of ``db_path`` including its uncheckpointed WAL.
+
+    Firefox and Chromium keep recent commits in a ``-wal`` sidecar while
+    running; copying only the main file would silently drop the newest
+    visits, so the sidecar is copied beside the snapshot before opening.
+    """
+    handle, temp_name = tempfile.mkstemp(suffix=".sqlite")
+    os.close(handle)
+    shutil.copy2(db_path, temp_name)
+    wal_path = db_path.with_name(db_path.name + "-wal")
+    if wal_path.exists():
+        shutil.copy2(wal_path, temp_name + "-wal")
+    return sqlite3.connect(temp_name)
+
+
 def _open_readonly(db_path: Path) -> sqlite3.Connection:
     """Open a profile SQLite file read-only, copying it if it is locked."""
     try:
@@ -126,10 +142,7 @@ def _open_readonly(db_path: Path) -> sqlite3.Connection:
         return connection
     except sqlite3.Error:
         logger.debug("Copying locked profile database %s", db_path)
-        handle, temp_name = tempfile.mkstemp(suffix=".sqlite")
-        os.close(handle)
-        shutil.copy2(db_path, temp_name)
-        return sqlite3.connect(temp_name)
+        return _copy_open(db_path)
 
 
 class BrowserCollector:
@@ -267,7 +280,11 @@ class BrowserCollector:
     def _read_chromium_history(
         self, db_path: Path, cutoff: datetime
     ) -> list[dict]:
-        """Visits from a Chromium ``History`` SQLite file."""
+        """Visits from a Chromium ``History`` SQLite file.
+
+        Prefers one row per actual visit (``visits`` table); falls back to
+        the per-URL ``urls`` view when that table is unavailable.
+        """
         cutoff_chrome_us = int(
             (_naive_to_epoch_seconds(cutoff) + CHROME_EPOCH_OFFSET_SECONDS)
             * 1_000_000
@@ -275,11 +292,19 @@ class BrowserCollector:
         visits: list[dict] = []
         connection = _open_readonly(db_path)
         try:
-            rows = connection.execute(
-                "SELECT url, title, last_visit_time FROM urls "
-                "WHERE last_visit_time >= ? ORDER BY last_visit_time",
-                (cutoff_chrome_us,),
-            ).fetchall()
+            try:
+                rows = connection.execute(
+                    "SELECT u.url, u.title, v.visit_time FROM visits v "
+                    "JOIN urls u ON u.id = v.url WHERE v.visit_time >= ? "
+                    "ORDER BY v.visit_time",
+                    (cutoff_chrome_us,),
+                ).fetchall()
+            except sqlite3.Error:
+                rows = connection.execute(
+                    "SELECT url, title, last_visit_time FROM urls "
+                    "WHERE last_visit_time >= ? ORDER BY last_visit_time",
+                    (cutoff_chrome_us,),
+                ).fetchall()
         finally:
             connection.close()
         for url, title, last_visit_time in rows:
@@ -297,16 +322,30 @@ class BrowserCollector:
     def _read_firefox_history(
         self, db_path: Path, cutoff: datetime
     ) -> list[dict]:
-        """Visits from a Firefox ``places.sqlite`` file."""
+        """Visits from a Firefox ``places.sqlite`` file.
+
+        Prefers one row per actual visit (``moz_historyvisits``); falls
+        back to the per-URL ``moz_places`` view when that table is
+        unavailable.
+        """
         cutoff_unix_us = int(_naive_to_epoch_seconds(cutoff) * 1_000_000)
         visits: list[dict] = []
         connection = _open_readonly(db_path)
         try:
-            rows = connection.execute(
-                "SELECT url, title, last_visit_date FROM moz_places "
-                "WHERE last_visit_date >= ? ORDER BY last_visit_date",
-                (cutoff_unix_us,),
-            ).fetchall()
+            try:
+                rows = connection.execute(
+                    "SELECT p.url, p.title, hv.visit_date FROM "
+                    "moz_historyvisits hv JOIN moz_places p ON p.id = "
+                    "hv.place_id WHERE hv.visit_date >= ? "
+                    "ORDER BY hv.visit_date",
+                    (cutoff_unix_us,),
+                ).fetchall()
+            except sqlite3.Error:
+                rows = connection.execute(
+                    "SELECT url, title, last_visit_date FROM moz_places "
+                    "WHERE last_visit_date >= ? ORDER BY last_visit_date",
+                    (cutoff_unix_us,),
+                ).fetchall()
         except sqlite3.Error as exc:
             logger.debug("Failed reading %s: %s", db_path, exc)
             return []
