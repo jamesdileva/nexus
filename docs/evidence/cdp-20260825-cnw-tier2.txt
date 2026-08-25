@@ -1,0 +1,28 @@
+﻿=== tier-2 CNW probe @ HEAD 4d7d87b (CREATE_NO_WINDOW shipped) ===
+port 8000 pre-launch: free
+launched installed shell pid=18360
+/health healthy=True after 0.1s body={"status":"healthy"}
+sidecar pid=4708
+sidecar pid=12552
+=== VISIBLE WINDOWS OWNED BY APP TREE ===
+18360|Nexus
+console-window violations: 0
+
+=== SNAPSHOT ===
+{"url":"http://tauri.localhost/","title":"Nexus","readyState":"complete","scripts":["http://tauri.localhost/assets/index-D3ISnwYv.js"],"rootChildCount":2,"rootTextSample":"Dashboard ... Total time today18m ... Daily report 2026-08-25 Total time18m Sessions3 App switches77 Peak hours13:00, 14:00"}
+=== LIVE API ===
+{"status":200,"body":"{\"status\":\"healthy\"}","settingsStatus":200,"settingsBody":"{\"permissions\":{},\"observation_days\":14,\"ai_enabled\":true}"}
+=== ERRORS (0) ===
+
+force-kill orphan check: sidecar reaped=True in 0.7s; port8000 listener=none (transient client-side TIME_WAIT residue only, owningPid=0)
+
+silent uninstall rc=0
+HKCU uninstall key removed: True
+LOCALAPPDATA\Nexus remaining: nexus.db
+user Start Menu lnk removed: True
+
+=== CUSTODY (build from HEAD 4d7d87b; sidecar FROZEN at Task#54 fingerprint) ===
+MSI   C448AE4766B129BAE1ACB0605C21760E0A2FA1083BCF95DDA3F2A2BD8CF5FA69  23220224 B
+NSIS  5FF9BA70040B62147A783475C72921147782EC2A059E18A07E34E6655719C554  22364188 B
+desktop exe target\release\nexus.exe FA7346145AD28D88D47247255F2DE86F6C734E9C599B1911AB427B9B0B755F19  8313856 B
+sidecar dist/staged/release/installed ALL = BE5603E19C092C15E671235E57FC662A422455535539FD46B5D5BE67D69B787E  20631356 B

@@ -114,21 +114,25 @@ are now fully verified (2026-08-25, §3.4 execution record — NSIS exercised fo
 the first time); this section's packaging gate is closed.** Path note: every `target/…` path in this section resolves under
 `frontend/src-tauri/` (e.g. `target/release/nexus.exe` =
 `frontend/src-tauri/target/release/nexus.exe`). Installer SHA256
-(current rebuild of 2026-08-25 at HEAD `7cae2ab`, task #54 — supersedes the
-earlier sidecar-bundling pair `3825402C…` MSI / `4B0C287D…` NSIS; note WiX/NSIS embed build
+(current rebuild of 2026-08-25 at HEAD `4d7d87b`, task #55 — supersedes the
+task#54 pair `9A5FCDF4…` MSI / `CD2FA468…` NSIS; note WiX/NSIS embed build
 timestamps, so installer bytes are NOT reproducible across rebuilds — treat
-these as per-build fingerprints; both payloads embed the frozen sidecar,
-which now carries the Task#42 per-visit/WAL collector fix from `a1d619c`):
+these as per-build fingerprints; both payloads embed the UNCHANGED frozen
+sidecar `BE5603E1…` carrying the Task#42 per-visit/WAL collector fix from
+`a1d619c`; the desktop shell itself now carries the CREATE_NO_WINDOW
+sidecar-spawn fix from `4d7d87b`):
 
 | Artifact | SHA256 | Bytes |
 | --- | --- | --- |
-| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `9A5FCDF41761570B25057FA0868AE3C28CE16C84AA549C35B0162BEA24FB6C89` | 23,224,320 |
-| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `CD2FA468A58D046F0C2AA8E27B89E8578363EB859407935CFA170F950A6762FC` | 22,364,344 |
+| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `C448AE4766B129BAE1ACB0605C21760E0A2FA1083BCF95DDA3F2A2BD8CF5FA69` | 23,220,224 |
+| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `5FF9BA70040B62147A783475C72921147782EC2A059E18A07E34E6655719C554` | 22,364,188 |
 
 Sidecar fingerprint (recorded per §3.6 item 4): `target/release/nexus-backend.exe`
 = 20,631,356 bytes, SHA256 `BE5603E19C092C15E671235E57FC662A422455535539FD46B5D5BE67D69B787E`
-— byte/hash-identical to the PyInstaller output `backend/dist/nexus-backend.exe`
-and to the staged `binaries/` copy (supersedes the pre-`a1d619c` fingerprint
+— byte/hash-identical to the PyInstaller output `backend/dist/nexus-backend.exe`,
+to the staged `binaries/` copy, and to the INSTALLED copy from this build's
+NSIS (unchanged since the task#54 freeze at HEAD `7cae2ab`; supersedes the
+pre-`a1d619c` fingerprint
 `26C289F742A7C16071360A9E9225F6475E44AEDE1D8DBE5B60172591AD42C94F`).
 No-GUI proofs at this commit: the exe sits beside `target/release/nexus.exe`
 (autostart resolution tier 2 path). The durable lever for bundling is
@@ -441,6 +445,32 @@ orphan check reaped both sidecar pids in 0.4 s and freed port 8000; silent
 shipping one): an existing profile's first collection pass after upgrade
 re-reads browser history per visit, so domain counts inflate slightly and
 transiently until the observation window rolls over.
+
+**Rebuild from HEAD `4d7d87b` (2026-08-25, task #55):** `4d7d87b` changed only
+the desktop shell's sidecar spawn (CREATE_NO_WINDOW via
+`build_backend_command`) — backend code is untouched, so the PyInstaller
+sidecar was deliberately NOT rebuilt: dist/staged/release copies AND the
+installed copy all remain byte-identical to the frozen task#54 fingerprint
+`BE5603E1…`. This also keeps commit `24d1489` (periodic browser import,
+provenance pending human decision) OUT of the shipped artifact. Installers
+rebuilt → §3.3 table SUPERSEDED (MSI `C448AE47…` = 23,220,224 B, NSIS
+`5FF9BA70…` = 22,364,188 B). Tier-(2) ladder re-run against the NEW NSIS,
+all non-elevated: silent `/S` install rc=0 → installed sidecar hash matched
+the frozen fingerprint exactly; ZERO-env launch `/health` healthy with
+tier-(2) parentage (two nexus-backend pids = onefile bootloader + child);
+**console-window surveillance** — EnumWindows attribution plus
+MainWindowHandle polling of every conhost/nexus-backend process across the
+first 24 s of app lifetime found ZERO visible windows other than the Nexus
+main window itself (first behavioral proof that CREATE_NO_WINDOW is wired in
+the shipped exe — closes the REVIEW #391 caveat that the unit test pins only
+the constant); CDP live-payload probe on embedded bundle `index-D3ISnwYv.js`:
+populated Dashboard (18 m across 9 apps, 77 app switches, daily report),
+in-page `/health` + `/api/v1/settings` both 200 JSON, 0 console
+errors/exceptions; force-kill orphan check reaped both sidecar pids in 0.7 s
+(port 8000 shows no LISTENER afterwards; transient client-side TIME_WAIT
+residue only); silent `/S` uninstall rc=0 left only the pre-existing
+user-data `nexus.db`. Transcript:
+`docs/evidence/cdp-20260825-cnw-tier2.txt`.
 
 Size budget: target ≤ 60 MB for the onefile payload (FastAPI+SQLModel+
 uvicorn+psutil+pywin32 typically lands 15–35 MB). Record actual size; if the
