@@ -125,19 +125,24 @@ are now fully verified (2026-08-25, §3.4 execution record — NSIS exercised fo
 the first time); this section's packaging gate is closed.** Path note: every `target/…` path in this section resolves under
 `frontend/src-tauri/` (e.g. `target/release/nexus.exe` =
 `frontend/src-tauri/target/release/nexus.exe`). Installer SHA256
-(d09e679-carrying rebuild of 2026-08-25 at HEAD `a0f7bac` — supersedes BOTH the
-task#55-redo pair `3FEE099C…`/`9BAEB6CC…` AND every earlier pair; note
-WiX/NSIS embed build timestamps, so installer bytes are NOT reproducible across
-rebuilds — treat these as per-build fingerprints; both payloads embed the NEWLY
-REBUILT sidecar `D4D0A508…`, which now carries `d09e679` — the authorized
-revert-of-revert re-landing the periodic browser import formerly known as
-`24d1489`; the desktop shell continues to carry the CREATE_NO_WINDOW
-sidecar-spawn fix from `4d7d87b`):
+(Task#59 startup-gate rebuild of 2026-08-25 at HEAD `eeedbfc` — supersedes the
+d09e679-carrying pair `14743A17…`/`702156F9…` @ `a0f7bac` AND every earlier
+pair; note WiX/NSIS embed build timestamps, so installer bytes are NOT
+reproducible across rebuilds — treat these as per-build fingerprints; backend
+code is UNCHANGED since `d09e679` (periodic browser import), so both payloads
+embed the SAME sidecar `D4D0A508…` — no sidecar rebuild; the renderer is the
+new vite bundle `index-WVk5AxZb.js`, whose App gates all data queries on
+`/health` before mounting; the desktop shell continues to carry the
+CREATE_NO_WINDOW sidecar-spawn fix from `4d7d87b`. **PROVISIONAL installer
+set** per the task#62 decision on REVIEW #425 (option A): shipped early so
+the Task#59 gate gets tier-2 validation NOW; any FE landing after this commit
+(#63 spacing, #58 Dark Mode) SUPERSEDES this pair — a human GUI pass may only
+target artifacts whose SHA256-manifest commit == current HEAD.):
 
 | Artifact | SHA256 | Bytes |
 | --- | --- | --- |
-| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `14743A1755DAEDB546CC1B88D127778D7A6926784391982B0C25151A9A52AEB3` | 23,220,224 |
-| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `702156F9E4FB2C70DA626757B14BFFAB0534439CCB30F226F91B241CBBDAECB3` | 22,363,829 |
+| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `F2297E7D0B514CCC31613E9DF444C8E65D99EE40C5802AA4735869420BBB0A95` | 23,220,224 |
+| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `7FDA1AFFD07D3871124F45E7234BA30383DB186B365CD39E180A2959F51CE5A9` | 22,364,600 |
 
 Sidecar fingerprint (recorded per §3.6 item 4): `target/release/nexus-backend.exe`
 = 20,631,060 bytes, SHA256 `D4D0A50890F4998DE523CD14F87DA8130C6CDC570219AAE88A7871F9DE35B82A`
@@ -148,6 +153,11 @@ frozen fingerprint
 `BE5603E19C092C15E671235E57FC662A422455535539FD46B5D5BE67D69B787E`, which in
 turn superseded the pre-`a1d619c`
 `26C289F742A7C16071360A9E9225F6475E44AEDE1D8DBE5B60172591AD42C94F`).
+At the `eeedbfc` Task#59 rebuild this same fingerprint was re-verified
+byte-identical across `backend/dist` == staged `binaries/` ==
+`target/release` == INSTALLED NSIS copy (custody gate in transcript
+`docs/evidence/cdp-20260825-eeedbfc-rebuild-tier2.txt`; the `msiexec /a`
+embedded-copy proof stands from the `a0f7bac` generation).
 No-GUI proofs at this commit: the exe sits beside `target/release/nexus.exe`
 (autostart resolution tier 2 path). The durable lever for bundling is
 `frontend/src-tauri/tauri.conf.json` (`bundle.externalBin` + the staged

@@ -1,0 +1,66 @@
+=== tier-2 probe @ HEAD eeedbfc — bundle rebuilt to carry Task#59 FE startup gate ===
+Date: 2026-08-25. Supersedes the d09e679-carrying pair (MSI 14743A17.. /
+NSIS 702156F9.. @ HEAD a0f7bac): those shipped artifacts PREDATE eeedbfc
+(Task#59: App gates all data queries on /health before mounting — fixes the
+first-launch "Could not load ..." error-panel startup race recorded in the
+prior transcript's HONEST CAVEAT). Backend code unchanged since d09e679, so
+the sidecar is NOT rebuilt: frozen fingerprint D4D0A508.. still matches
+backend/dist == staged binaries == target/release copies byte-for-byte.
+
+WHY NO SIDECAR REBUILD: eeedbfc touches only frontend/src (health.ts +
+useBackendHealth + App gate). Vite output changed index-D3ISnwYv.js ->
+index-WVk5AxZb.js; Rust shell recompiled unchanged in behavior.
+
+BUILD: npm run tauri -- build chained stage-sidecar (20,631,060 B staged) /
+tsc+vite (index-WVk5AxZb.js) / cargo release 33.99s / both bundles. Green.
+(First attempt failed: tauri-build PermissionDenied — a leftover app instance
+running FROM target\release held binary locks; closed gracefully + swept,
+immediate retry green. Lesson: ghost sweep BEFORE build, not just before probe.)
+
+=== CUSTODY (recorded BEFORE any probe, R3 standing rule) ===
+MSI    F2297E7D0B514CCC31613E9DF444C8E65D99EE40C5802AA4735869420BBB0A95  23220224 B
+NSIS   7FDA1AFFD07D3871124F45E7234BA30383DB186B365CD39E180A2959F51CE5A9  22364600 B
+shell target\release\nexus.exe (pre-patch variant)
+       98B861A99949A2FB5A833BBBA4E7E555A68957C0670BEEB06567AAEFBB8B5D2C   8313856 B
+sidecar dist == staged == release ALL =
+       D4D0A50890F4998DE523CD14F87DA8130C6CDC570219AAE88A7871F9DE35B82A   20631060 B
+
+PROVISIONAL per DECISION on REVIEW #425 (option A, agent-b lean adopted):
+this pair ships the Task#59 startup gate EARLY for tier-2 validation;
+any FE landing AFTER it (#63 spacing, #58 Dark Mode) supersedes this installer
+set — the human GUI pass may only ever target artifacts whose SHA256-manifest
+commit == current HEAD.
+
+=== LADDER vs NEW NSIS (installer-under-test SHA256 = 7FDA1AFF.. above; R3) ===
+ghost sweep before install: 0 nexus* procs; port 8000 free
+silent /S install rc=0; HKCU uninstall key present=True
+installed sidecar hash == D4D0A508.. EXACTLY 20,631,060 B (custody gate PASS)
+ZERO-env launch (no NEXUS_* overrides), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+=--remote-debugging-port=9222; launched installed shell pid=4268
+/health healthy after 2.1s body={"status":"healthy"}
+PID->parent attribution: 18164 nexus-backend.exe ppid=4268 (PyInstaller ONEFILE
+BOOTLOADER <- shell); 21440 nexus-backend.exe ppid=18164 (python CHILD <- bootloader)
+CDP probe :9222: embedded bundle http://tauri.localhost/assets/index-WVk5AxZb.js
+=== STARTUP GATE VERIFIED (the reason this rebuild exists) ===
+EARLY CDP snapshot taken seconds after launch, NO Page.navigate reload:
+rootChildCount=2, Dashboard FULLY populated on FIRST PAINT - Total time today
+1h 11m; top apps Code.exe 19m (27.7%), firefox.exe 16m (23.7%), Antfarm 13m,
+RuneLite 12m; daily report 2026-08-25 Sessions7; ZERO "Could not load"
+error panels anywhere. Prior build's recorded failure mode (React Query fired
+pre-sidecar-healthy, exhausted retries, stranded user on error panels until
+manual reload - see cdp-20260825-d09e679-rebuild-tier2.txt HONEST CAVEAT) is
+GONE in the shipped artifact: App gates all data queries on /health first.
+in-page /health 200 {"status":"healthy"}; /api/v1/settings 200
+{"permissions":{},"observation_days":14,"ai_enabled":true}; ERRORS (0)
+WINDOW SURVEILLANCE 24s / 156 proc-samples (conhost + nexus-backend): every
+hwnd=0; console-window violations: 0 (CREATE_NO_WINDOW holds on the new pair)
+force-kill orphan check: Stop-Process -Force 4268,18164,21440 -> left=0;
+port 8000 listener afterwards: none (freed; kill-on-close job object holds)
+silent uninstall rc=0 via INSTALLED uninstall.exe /S; HKCU key removed=True;
+%LOCALAPPDATA%\Nexus remaining: nexus.db only (pre-existing user data);
+user Start Menu lnk removed=True
+NOTE (operator slip, recorded honestly): first teardown attempt re-ran the
+SETUP exe with /S - which silently RE-INSTALLED (rc=0, files restored). NSIS
+setup.exe /S installs; only the installed uninstall.exe /S uninstalls.
+Corrected immediately; final state verified clean above. Prior ladders ran
+the right binary; no evidence impacted.
