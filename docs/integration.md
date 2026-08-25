@@ -137,8 +137,18 @@ post-`eeedbfc` FE landings (#63 shell spacing, #58 Dark Mode: `data-theme`
 attribute + `nexus-theme` localStorage key + Settings ThemeToggle, tokens in
 `theme.css`, FOUC guard in `index.html`); the desktop shell continues to carry
 the CREATE_NO_WINDOW sidecar-spawn fix from `4d7d87b`. No longer provisional:
-at THIS docs commit the SHA256-manifest commit == current HEAD, so the human
-GUI pass may target exactly these artifacts.):
+the SHA256-manifest commit (`8efbd74`, recording the `30dea29` rebuild) is the
+latest CODE-bearing commit — docs-only deltas after it do not invalidate
+custody — so the human GUI pass may target exactly these artifacts regardless
+of later documentation commits.):
+
+MSI story (decision D#1555, recorded 2026-08-25): v1 ships **per-user**
+installs only — no UAC elevation prompt. Rationale: Nexus is local-first
+single-user by design; the silent-install tier-2 probe path already assumes a
+non-elevated context, and per-user avoids the one-consent UAC-pair complexity
+entirely while simplifying future repackaging. Machine-wide MSI remains a
+revisit-if-demanded option. This rider binds every future installer-touching
+segment.
 
 | Artifact | SHA256 | Bytes |
 | --- | --- | --- |
