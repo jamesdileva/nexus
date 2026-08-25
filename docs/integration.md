@@ -302,7 +302,13 @@ here; implementation follows in committed segments.
    (`backend/entry_desktop.py`) that runs
    `uvicorn.run("app.main:app", host="127.0.0.1", port=NEXUS_BACKEND_PORT or 8000)`.
    Output `dist/nexus-backend.exe`; `build/` + `dist/` gitignored; the binary
-   is never committed.
+   is never committed. Committed build inputs: `backend/nexus-backend.spec`
+   (datas carry `app/data/*.json`; hiddenimports collect all uvicorn submodules
+   plus `app.main`, since uvicorn resolves loops/protocols dynamically) and
+   `backend/build_backend_exe.ps1`. When frozen, the entry module defaults
+   `NEXUS_DB_PATH` to `%LOCALAPPDATA%\Nexus\nexus.db` if unset, because the
+   packaged `__file__`-derived default would land in the one-file temp
+   extraction directory and be lost on exit; venv/dev behavior is unchanged.
 2. **Tauri wiring** — copy the exe next to the desktop binary during the build
    (`beforeBuildCommand` step or bundle config) so resolution tier (2) finds
    it. Dev flow unchanged: `cargo tauri dev` keeps using the venv backend per
@@ -310,7 +316,9 @@ here; implementation follows in committed segments.
 3. **Local-only verification (no GUI)** — direct-run the exe: `/health` 200,
    loopback bind only (`netstat` shows no non-loopback listeners), no outbound
    connections, cold start within the shell's 20 s health-wait budget;
-   `NEXUS_DB_PATH` override still honored.
+   `NEXUS_DB_PATH` override still honored and `NEXUS_BACKEND_PORT` override
+   honored (default must stay 8000 — the packaged frontend pins
+   `http://127.0.0.1:8000/api/v1` via `.env.production`).
 4. **End-to-end verification** — rebuild installers at the sidecar-bundling
    commit, refresh the §3.3 SHA256 table (sidecar bytes + hash recorded), then
    §3.5 probe an installed app launched with ZERO env vars and no venv

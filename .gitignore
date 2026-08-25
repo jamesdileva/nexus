@@ -15,6 +15,10 @@ node_modules/
 dist/
 .vite/
 
+# PyInstaller build-time artifacts for the backend sidecar (never committed)
+/backend/build/
+/backend/dist/
+
 # Tauri / Rust
 src-tauri/target/
 
