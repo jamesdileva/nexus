@@ -94,15 +94,26 @@ launch-verified headless on 2026-08-24 (automated `Start-Process` → window-han
 poll): `target/release/nexus.exe` stayed alive and showed a native window titled
 `Nexus`; the process was then stopped cleanly with no leftovers. **Both installers
 are now fully verified (2026-08-25, §3.4 execution record — NSIS exercised for
-the first time); this section's packaging gate is closed.** Installer SHA256 (rebuild of 2026-08-25;
-note WiX/NSIS embed build timestamps, so installer bytes are NOT reproducible
-across rebuilds — treat these as per-build fingerprints; MSI size is stable,
-NSIS size varies slightly):
+the first time); this section's packaging gate is closed.** Installer SHA256
+(sidecar-bundling rebuild of 2026-08-25, §3.6 item 4; note WiX/NSIS embed build
+timestamps, so installer bytes are NOT reproducible across rebuilds — treat
+these as per-build fingerprints; sizes jumped ~20 MB because both payloads now
+embed the frozen sidecar):
 
 | Artifact | SHA256 | Bytes |
 | --- | --- | --- |
-| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `8ED847575F83E76144D1590A63C4A77D894D20D02132D00AB962A09381B6BC00` | 2,797,568 |
-| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `394B80682804CCC580B070CDAD9077378B81CADE72615E41BBD5681B68A33DD0` | 1,872,354 |
+| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `3825402CF554438B8BC3BF6B6DF9A04BCE00978F9B3BD96177DF6AA64DAAF6C8` | 23,220,224 |
+| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `4B0C287D4648E648402D9A1C23BC656B9FA484EC739816F97FC2DC5BE429F965` | 22,362,369 |
+
+Sidecar fingerprint (recorded per §3.6 item 4): `target/release/nexus-backend.exe`
+= 20,630,467 bytes, SHA256 `26C289F742A7C16071360A9E9225F6475E44AEDE1D8DBE5B60172591AD42C94F`
+— byte/hash-identical to the PyInstaller output `backend/dist/nexus-backend.exe`.
+No-GUI proofs at this commit: the exe sits beside `target/release/nexus.exe`
+(autostart resolution tier 2 path), and the MSI manifest
+(`target/release/wix/x64/main.wxs`) carries it as KeyPath file component
+`Bin_nexus_backend.exe`, so both installer payloads embed it. What is still
+pending: the functional zero-env launch probe (installed app, no env vars, no
+venv — §3.6 item 4 remainder, gates #48/#45 closure).
 A packaged renderer loads from the WebView2 custom origin
 `http://tauri.localhost` (not `file://`; see §3.5). That origin is now in the
 backend CORS allow-list (`app/main.py`: dev-server origins, the Tauri webview
@@ -153,11 +164,10 @@ separate GUI session is needed for it.
 Get-FileHash frontend\src-tauri\target\release\bundle\msi\Nexus_0.1.0_x64_en-US.msi -Algorithm SHA256
 Get-FileHash frontend\src-tauri\target\release\bundle\nsis\Nexus_0.1.0_x64-setup.exe -Algorithm SHA256
 
-# 2. Start the backend MANUALLY first (exact command + working directory).
-#    Current installers embed the autostart logic but bundle NO sidecar
-#    binary, and an installed copy has no NEXUS_BACKEND_EXE in its user
-#    environment — so the shell skips autostart and degrades. Manual start
-#    remains the reliable way to get a populated-data GUI pass.
+# 2. FALLBACK ONLY (installers rebuilt 2026-08-25 now EMBED the sidecar):
+#    launch the app first — autostart tier (2) should serve the backend from
+#    nexus-backend.exe next to the installed exe (pending the §3.6 item-4
+#    zero-env probe). Only if that fails, start the backend manually:
 cd C:\Users\j\Projects\nexus\backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 #    leave this terminal running; sanity-check in a second terminal:
@@ -201,9 +211,11 @@ install → `%LOCALAPPDATA%\Nexus`, HKCU uninstall entry created):
 5. Silent uninstall removed the exe and registry entry with 0 leftover files.
 
 Deviation note: autostart resolution tier (2) (`nexus-backend.exe` sidecar)
-remains unexercised by design — installers bundle no sidecar binary and the
-Python backend cannot run as a bare args-less sidecar; tiers (1) env override
-and (3) skip+degrade are e2e-proven in §3.3 evidence above.
+was unexercised in THIS pass by design — the pass ran against installers that
+predate sidecar bundling (no sidecar binary inside; tiers (1) env override and
+(3) skip+degrade are e2e-proven in §3.3 evidence above). Tier (2) gets its own
+zero-env probe on the 2026-08-25 sidecar-bundling rebuild per §3.6 item 4;
+until then treat any "populated Dashboard" claims as tier-(1)-only.
 
 ### 3.5 White-window triage (CDP content probe)
 
@@ -312,7 +324,9 @@ here; implementation follows in committed segments.
 2. **Tauri wiring** — copy the exe next to the desktop binary during the build
    (`beforeBuildCommand` step or bundle config) so resolution tier (2) finds
    it. Dev flow unchanged: `cargo tauri dev` keeps using the venv backend per
-   §3.4.
+   §3.4. Landed `3792a38`: `bundle.externalBin = binaries/nexus-backend`, a
+   fail-hard `scripts/copy_sidecar.ps1` staging step chained as
+   `npm run stage-sidecar` inside `beforeBuildCommand`.
 3. **Local-only verification (no GUI)** — direct-run the exe: `/health` 200,
    loopback bind only (`netstat` shows no non-loopback listeners), no outbound
    connections, cold start within the shell's 20 s health-wait budget;
@@ -328,6 +342,13 @@ here; implementation follows in committed segments.
    commit, refresh the §3.3 SHA256 table (sidecar bytes + hash recorded), then
    §3.5 probe an installed app launched with ZERO env vars and no venv
    running: populated Dashboard via live-payload proof.
+   **Rebuild half done 2026-08-25:** `npm run tauri -- build` chained
+   `stage-sidecar` (staged 20,630,467-byte exe), release compile, and both
+   bundles; §3.3 table refreshed incl. sidecar fingerprint; placement beside
+   `nexus.exe` and MSI KeyPath embedding proven no-GUI. Remaining: silent
+   install of THIS pair → ZERO-env launch (no `NEXUS_*`, no venv on PATH,
+   nothing on port 8000) → §3.5 CDP live-payload probe → force-kill orphan
+   check → riders (a) lnk provenance and (b) archived CDP transcript.
 
 Size budget: target ≤ 60 MB for the onefile payload (FastAPI+SQLModel+
 uvicorn+psutil+pywin32 typically lands 15–35 MB). Record actual size; if the
