@@ -94,7 +94,9 @@ launch-verified headless on 2026-08-24 (automated `Start-Process` → window-han
 poll): `target/release/nexus.exe` stayed alive and showed a native window titled
 `Nexus`; the process was then stopped cleanly with no leftovers. **Both installers
 are now fully verified (2026-08-25, §3.4 execution record — NSIS exercised for
-the first time); this section's packaging gate is closed.** Installer SHA256
+the first time); this section's packaging gate is closed.** Path note: every `target/…` path in this section resolves under
+`frontend/src-tauri/` (e.g. `target/release/nexus.exe` =
+`frontend/src-tauri/target/release/nexus.exe`). Installer SHA256
 (sidecar-bundling rebuild of 2026-08-25, §3.6 item 4; note WiX/NSIS embed build
 timestamps, so installer bytes are NOT reproducible across rebuilds — treat
 these as per-build fingerprints; sizes jumped ~20 MB because both payloads now
@@ -147,8 +149,10 @@ DOM). Graceful window close reaped the backend; `Stop-Process -Force` on the
 shell left no orphan and freed port 8000 within 3 s. A default run with no
 override and no sidecar skipped autostart and degraded cleanly.
 
-No installers bundle a sidecar yet, so until one does, a human populates data
-per §3.4 step 2 (manual start).
+Both installers embed the frozen sidecar as of the 2026-08-25 rebuild (table
+above), so a fresh install should self-host the backend via autostart tier (2);
+the §3.4 step 2 manual venv start stays FALLBACK-only until the zero-env probe
+on an installed copy lands (§3.6 item 4 remainder).
 
 ### 3.4 Human E2E pre-flight checklist (installer gate)
 
