@@ -7,7 +7,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
-    css: false,
+    css: true,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json'],
