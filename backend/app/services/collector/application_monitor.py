@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Optional
 
@@ -25,6 +26,7 @@ from app.api.v1.onboarding import find_default_user
 from app.db.connection import get_engine
 from app.db.models import ActivityEvent, User  # noqa: F401 (User re-exported for typing)
 from app.repositories.activity import ActivityEventCreate, ActivityRepository
+from app.services.collector.browser_collector import BrowserCollector
 
 try:  # Windows-only active window tracking (sanctioned by Master Architecture §8)
     import psutil
@@ -39,6 +41,7 @@ logger = logging.getLogger(__name__)
 
 POLL_INTERVAL_SECONDS = 1.0
 SESSION_GAP = timedelta(minutes=30)
+BROWSER_IMPORT_INTERVAL_SECONDS = 300.0
 
 
 def _utcnow() -> datetime:
@@ -135,9 +138,18 @@ async def run_collection_loop(interval_seconds: float = POLL_INTERVAL_SECONDS) -
     resolved on every cycle; before onboarding has run there is nothing to
     attribute events to, so cycles are skipped. Any error in a single cycle is
     logged and swallowed so collection keeps running.
+
+    In addition to the per-cycle app-focus/window polling, browser history
+    metadata (visits, bookmarks) is imported every
+    ``BROWSER_IMPORT_INTERVAL_SECONDS`` — an immediate first pass so browser
+    entries appear right after onboarding, then a low-frequency refresh.
+    Import failures are logged and retried after a full interval, keeping the
+    1 s focus polling unaffected.
     """
     monitor: Optional[ApplicationMonitor] = None
     analyzer: Optional[WindowAnalyzer] = None
+    browser_collector: Optional[BrowserCollector] = None
+    last_browser_import: Optional[float] = None
     while True:
         try:
             from app.services.collector.window_analyzer import WindowAnalyzer
@@ -149,8 +161,21 @@ async def run_collection_loop(interval_seconds: float = POLL_INTERVAL_SECONDS) -
                         monitor = ApplicationMonitor(user.id)
                     if analyzer is None or analyzer.user_id != user.id:
                         analyzer = WindowAnalyzer(user.id)
+                    if browser_collector is None or browser_collector.user_id != user.id:
+                        browser_collector = BrowserCollector(user.id)
                     monitor.poll(db)
                     analyzer.analyze(db)
+                    now_monotonic = time.monotonic()
+                    if (
+                        last_browser_import is None
+                        or now_monotonic - last_browser_import
+                        >= BROWSER_IMPORT_INTERVAL_SECONDS
+                    ):
+                        last_browser_import = now_monotonic
+                        try:
+                            browser_collector.collect(db)
+                        except Exception:
+                            logger.exception("Browser metadata import failed")
         except asyncio.CancelledError:
             raise
         except Exception:
