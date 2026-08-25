@@ -78,11 +78,16 @@ manually verified yet; browser mode above remains the supported day-to-day path.
 The backend still must be started separately — it does not launch from the
 Tauri config today.
 
-### 3.3 Packaged desktop build (planned)
+### 3.3 Packaged desktop build
 
-The build chain is configured (`npm run build` → `../dist` served by Tauri). A packaged
-renderer loads from `file://`, producing `Origin: null` — already an allowed CORS origin in
-`app/main.py`. The backend must be launched separately (or bundled as a sidecar process);
+Verified headless on 2026-08-24: `npm run tauri -- build` runs the full chain —
+`tsc && vite build` → `../dist` embedded into the binary, cargo release compile
+(`target/release/nexus.exe`), then bundling produced both Windows installers:
+`bundle/msi/Nexus_0.1.0_x64_en-US.msi` (WiX) and
+`bundle/nsis/Nexus_0.1.0_x64-setup.exe` (NSIS). Installing/launching those
+installers still needs a GUI session. A packaged renderer loads from `file://`,
+producing `Origin: null` — already an allowed CORS origin in `app/main.py`.
+The backend must be launched separately (or bundled as a sidecar process);
 it does not start automatically from the Tauri config today.
 
 ## 4. Background Services (lifespan-managed)
