@@ -193,8 +193,9 @@ DOM). Graceful window close reaped the backend; `Stop-Process -Force` on the
 shell left no orphan and freed port 8000 within 3 s. A default run with no
 override and no sidecar skipped autostart and degraded cleanly.
 
-Both installers embed the frozen sidecar as of the 2026-08-25 rebuild (table
-above), so a fresh install should self-host the backend via autostart tier (2);
+Both installers embed the sidecar as of the latest 2026-08-25 rebuild
+(`D4D0A508…`, carrying `d09e679`; table above), so a fresh install should
+self-host the backend via autostart tier (2);
 the §3.4 step 2 manual venv start stays FALLBACK-only until the zero-env probe
 on an installed copy lands (§3.6 item 4 remainder).
 
@@ -410,7 +411,8 @@ here; implementation follows in committed segments.
    legitimately survives non-elevated cleanup; zero-leftovers criteria are
    scoped to OUR product/GUID only).
 3. Installed `nexus-backend.exe` = 20,630,467 B, SHA256 byte-identical to the
-   frozen sidecar fingerprint recorded in §3.3.
+   sidecar fingerprint recorded in §3.3 at that time (the pre-`d09e679` frozen
+   build; since superseded by `D4D0A508…`).
 4. ZERO-env launch (no `NEXUS_*`, no venv on PATH, port 8000 free):
    `/health` healthy 2 s after launch; `nexus-backend.exe` parented by the
    installed `nexus.exe` (plus its PyInstaller onefile bootloader child).
@@ -464,9 +466,12 @@ transiently until the observation window rolls over.
 the desktop shell's sidecar spawn (CREATE_NO_WINDOW via
 `build_backend_command`) — backend code is untouched, so the PyInstaller
 sidecar was deliberately NOT rebuilt: dist/staged/release copies AND the
-installed copy all remain byte-identical to the frozen task#54 fingerprint
-`BE5603E1…`. This also keeps commit `24d1489` (periodic browser import,
-provenance pending human decision) OUT of the shipped artifact. Installers
+installed copy all remained byte-identical to the then-frozen task#54
+fingerprint `BE5603E1…` — keeping commit `24d1489` (periodic browser import,
+whose provenance was then pending) OUT of the shipped artifact AT THAT TIME.
+(SUPERSEDED by the task #57 rebuild below: the shipped sidecar is now
+`D4D0A508…`, which carries `d09e679`/`24d1489` by human authorization.)
+Installers
 rebuilt → §3.3 table SUPERSEDED (MSI `C448AE47…` = 23,220,224 B, NSIS
 `5FF9BA70…` = 22,364,188 B). Tier-(2) ladder re-run against the NEW NSIS,
 all non-elevated: silent `/S` install rc=0 → installed sidecar hash matched
