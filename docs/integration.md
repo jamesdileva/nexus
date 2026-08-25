@@ -111,9 +111,13 @@ Sidecar fingerprint (recorded per §3.6 item 4): `target/release/nexus-backend.e
 = 20,630,467 bytes, SHA256 `26C289F742A7C16071360A9E9225F6475E44AEDE1D8DBE5B60172591AD42C94F`
 — byte/hash-identical to the PyInstaller output `backend/dist/nexus-backend.exe`.
 No-GUI proofs at this commit: the exe sits beside `target/release/nexus.exe`
-(autostart resolution tier 2 path), and the MSI manifest
-(`target/release/wix/x64/main.wxs`) carries it as KeyPath file component
-`Bin_nexus_backend.exe`, so both installer payloads embed it. The functional
+(autostart resolution tier 2 path). The durable lever for bundling is
+`frontend/src-tauri/tauri.conf.json` (`bundle.externalBin` + the staged
+sidecar via `npm run stage-sidecar` inside `beforeBuildCommand`) — no `.wxs`
+is committed to the repo; the MSI manifest is a build-time generated artifact
+(`target/release/wix/x64/main.wxs`) that was observed to carry the sidecar as
+KeyPath file component `Bin_nexus_backend.exe`. Both installer payloads
+therefore embed it. The functional
 zero-env launch probe on an installed copy **PASSED 2026-08-25** (full
 execution record in §3.6 item 4): tier-(2) sidecar autostart, CDP
 live-payload Dashboard, orphan reaping, and silent install/uninstall all

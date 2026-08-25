@@ -1,0 +1,1 @@
+HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall :: {58C0ED08-8300-4556-9E84-85F823E007D3}

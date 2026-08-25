@@ -1,0 +1,10 @@
+## G2 baseline captured 2026-08-25T06:05:40.1112361-07:00 BEFORE sidecar-pair NSIS /S install
+## repo-root riders
+rider nexus.exe 8312832 334590CEB2C629FBC4D07591F8C445B6588E436D207D39BB39C9247B84E58226
+rider Uninstall Nexus.lnk 962 4AADA0635CB96527EC85D8F49AF21DDB8AFA8B4419BDBC4A7326C2454B73A0D8
+## uninstall keys DisplayName~Nexus (HKCU, HKLM, WOW6432Node)
+reg HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall :: {58C0ED08-8300-4556-9E84-85F823E007D3} :: Nexus
+## Start Menu Nexus lnks (user + common)
+lnk C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Nexus\Nexus.lnk 2133
+## LOCALAPPDATA\Nexus tree
+fs C:\Users\j\AppData\Local\Nexus\nexus.db 122880
