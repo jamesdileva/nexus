@@ -114,19 +114,22 @@ are now fully verified (2026-08-25, §3.4 execution record — NSIS exercised fo
 the first time); this section's packaging gate is closed.** Path note: every `target/…` path in this section resolves under
 `frontend/src-tauri/` (e.g. `target/release/nexus.exe` =
 `frontend/src-tauri/target/release/nexus.exe`). Installer SHA256
-(sidecar-bundling rebuild of 2026-08-25, §3.6 item 4; note WiX/NSIS embed build
+(current rebuild of 2026-08-25 at HEAD `7cae2ab`, task #54 — supersedes the
+earlier sidecar-bundling pair `3825402C…` MSI / `4B0C287D…` NSIS; note WiX/NSIS embed build
 timestamps, so installer bytes are NOT reproducible across rebuilds — treat
-these as per-build fingerprints; sizes jumped ~20 MB because both payloads now
-embed the frozen sidecar):
+these as per-build fingerprints; both payloads embed the frozen sidecar,
+which now carries the Task#42 per-visit/WAL collector fix from `a1d619c`):
 
 | Artifact | SHA256 | Bytes |
 | --- | --- | --- |
-| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `3825402CF554438B8BC3BF6B6DF9A04BCE00978F9B3BD96177DF6AA64DAAF6C8` | 23,220,224 |
-| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `4B0C287D4648E648402D9A1C23BC656B9FA484EC739816F97FC2DC5BE429F965` | 22,362,369 |
+| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `9A5FCDF41761570B25057FA0868AE3C28CE16C84AA549C35B0162BEA24FB6C89` | 23,224,320 |
+| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `CD2FA468A58D046F0C2AA8E27B89E8578363EB859407935CFA170F950A6762FC` | 22,364,344 |
 
 Sidecar fingerprint (recorded per §3.6 item 4): `target/release/nexus-backend.exe`
-= 20,630,467 bytes, SHA256 `26C289F742A7C16071360A9E9225F6475E44AEDE1D8DBE5B60172591AD42C94F`
-— byte/hash-identical to the PyInstaller output `backend/dist/nexus-backend.exe`.
+= 20,631,356 bytes, SHA256 `BE5603E19C092C15E671235E57FC662A422455535539FD46B5D5BE67D69B787E`
+— byte/hash-identical to the PyInstaller output `backend/dist/nexus-backend.exe`
+and to the staged `binaries/` copy (supersedes the pre-`a1d619c` fingerprint
+`26C289F742A7C16071360A9E9225F6475E44AEDE1D8DBE5B60172591AD42C94F`).
 No-GUI proofs at this commit: the exe sits beside `target/release/nexus.exe`
 (autostart resolution tier 2 path). The durable lever for bundling is
 `frontend/src-tauri/tauri.conf.json` (`bundle.externalBin` + the staged
@@ -418,6 +421,26 @@ proven (D#1114 bar met: populated Dashboard via the bundled backend, not mere
 process existence). The MSI elevation blocker stands per D#1210(b); a parked
 follow-up will propose either per-user MSI (`msi.perMachine=false`) or one
 human-consent elevated install/uninstall pair.
+
+**Rebuild from HEAD `7cae2ab` (2026-08-25, task #54):** the shipped installers
+predated the Task#42 collector fix (`a1d619c`), so the bundle was rebuilt with a
+freshly frozen PyInstaller sidecar — §3.3 table SUPERSEDED (MSI `9A5FCDF4…`,
+NSIS `CD2FA468…`, sidecar `BE5603E1…`; staged/release/dist sidecar copies all
+byte-identical). The full tier-(2) ladder was re-run against the NEW build,
+all non-elevated: silent `/S` NSIS install rc=0 → installed sidecar hash
+matched the new fingerprint exactly; ZERO-env launch `/health` healthy at 4.7 s
+with tier-(2) parentage (`nexus-backend.exe ← installed nexus.exe` plus its
+PyInstaller bootloader child); CDP live-payload probe on this build's embedded
+bundle (`index-D3ISnwYv.js`): `rootChildCount=2`, populated Dashboard (14 m
+across 8 apps, 49 app switches, daily report), in-page `/health` +
+`/api/v1/settings` both 200 JSON, 0 console errors/exceptions; force-kill
+orphan check reaped both sidecar pids in 0.4 s and freed port 8000; silent
+`/S` uninstall rc=0 left only the pre-existing user-data `nexus.db`. Transcript:
+`docs/evidence/cdp-20260825-sidecar-rebuild-tier2.txt`. Shipping caveat
+(Task#42 migration note — applies because this rebuilt artifact is now the
+shipping one): an existing profile's first collection pass after upgrade
+re-reads browser history per visit, so domain counts inflate slightly and
+transiently until the observation window rolls over.
 
 Size budget: target ≤ 60 MB for the onefile payload (FastAPI+SQLModel+
 uvicorn+psutil+pywin32 typically lands 15–35 MB). Record actual size; if the
