@@ -28,6 +28,17 @@ Collector loop      Analysis services     Optional Ollama client
 - **Collector** (`backend/app/services/collector/application_monitor.py`): records an
   `app_focus` event per foreground-app switch (Windows `win32gui`/`win32process`/`psutil`;
   gracefully inert when those imports are unavailable). Sessions split after >30 min gaps.
+  The same loop also imports **browser metadata**: an immediate first pass at collector start
+  (so browser rows appear right after onboarding) then every 300 s; failures are logged and
+  retried after a full interval without disturbing the 1 s focus polling. A manual pass is also
+  available via `POST /api/v1/browser/collect`.
+  - Scope (`browser_collector.default_profile_dirs()`): Firefox — every profile under
+    `%APPDATA%\Mozilla\Firefox\Profiles\*`; Chrome and Edge — the `Default` profile under
+    `%LOCALAPPDATA%\Google\Chrome\User Data` / `%LOCALAPPDATA%\Microsoft\Edge\User Data`.
+  - No browser extension is needed by design: read-only SQLite reads of `places.sqlite`
+    (Firefox) / `History` (Chromium) via copy-open, so locked live databases are handled.
+  - Browser data appears only when an import pass runs; a fresh install stays empty until the
+    collector starts or the manual endpoint is called (root cause of human report #401).
 - **Scheduler** (`backend/app/services/scheduling/recommendation_scheduler.py`): daily
   recommendation generation, gated until the observation period completes.
 - **LLM** (`backend/app/services/ai/ollama_client.py`): stdlib-urllib client; constructor refuses
