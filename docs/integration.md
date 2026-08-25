@@ -92,6 +92,14 @@ process trees — a leftover WebView2 pool silently starves the next launch of b
 its main window and the CDP debug port. Browser mode remains the supported
 day-to-day path.
 
+**Independent rerun (2026-08-25, post-closure):** a second zero-assist pass at
+HEAD `e4500e6` reproduced this gate end-to-end on the Dashboard route — same
+tier-(2) parentage chain (`nexus-backend.exe ← nexus.exe`, PyInstaller
+bootloader owning port 8000), populated live Dashboard (14m across 8 apps,
+41 app switches), 200-JSON in-page `/health` + `/api/v1/settings`, 0 errors,
+~1 s full-tree teardown with port 8000 freed (kill-on-close job). Transcript:
+`docs/evidence/cdp-20260825-tauri-dev-window-rerun.txt`.
+
 ### 3.3 Packaged desktop build
 
 Verified headless on 2026-08-24: `npm run tauri -- build` runs the full chain —
