@@ -94,15 +94,16 @@ installers still needs a GUI session. The bare release binary itself was
 launch-verified headless on 2026-08-24 (automated `Start-Process` → window-handle
 poll): `target/release/nexus.exe` stayed alive and showed a native window titled
 `Nexus`; the process was then stopped cleanly with no leftovers. Running the
-packaged installers end-to-end remains the last human gate. Installer SHA256
-(rebuild of 2026-08-24; note WiX/NSIS embed build timestamps, so installer bytes
-are NOT reproducible across rebuilds — treat these as per-build fingerprints;
-MSI size is stable, NSIS size varies slightly):
+packaged installers end-to-end remains the last human gate (MSI only so far;
+NSIS has never been human-launched). Installer SHA256 (rebuild of 2026-08-25;
+note WiX/NSIS embed build timestamps, so installer bytes are NOT reproducible
+across rebuilds — treat these as per-build fingerprints; MSI size is stable,
+NSIS size varies slightly):
 
 | Artifact | SHA256 | Bytes |
 | --- | --- | --- |
-| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `BBA88A97045A603F68BA01E65F29B41AEE8A1A645876F097FD4ADF79816210CC` | 2,805,760 |
-| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `9525781FB538E6253FC346B794F268959F1B9F977750039DD9F595915B30AB49` | 1,882,591 |
+| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `8ED847575F83E76144D1590A63C4A77D894D20D02132D00AB962A09381B6BC00` | 2,797,568 |
+| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `394B80682804CCC580B070CDAD9077378B81CADE72615E41BBD5681B68A33DD0` | 1,872,354 |
 A packaged renderer loads from the WebView2 custom origin
 `http://tauri.localhost` (not `file://`; see §3.5). That origin is now in the
 backend CORS allow-list (`app/main.py`: dev-server origins, the Tauri webview
@@ -110,18 +111,34 @@ origins for Windows/macOS/Linux, and `null`). The packaged app calls the
 backend directly at `http://127.0.0.1:8000/api/v1` (pinned via
 `.env.production`; dev/test keep the proxied same-origin `/api/v1`).
 
-**Backend autostart (landed `bec4179`, packaged verification pending):** the
+**Backend autostart (landed `bec4179`; verified end-to-end 2026-08-25):** the
 Rust shell launches a local backend before opening the window, resolving in
 order: (1) `NEXUS_BACKEND_EXE` (+ optional `NEXUS_BACKEND_ARGS`,
 `NEXUS_BACKEND_CWD`, `NEXUS_BACKEND_PORT`) for explicit override; (2)
 `nexus-backend.exe` placed next to the desktop executable (sidecar); (3) if
 neither exists, skip and open the window anyway — the frontend degrades
 gracefully. The shell health-waits up to 20 s on `/health` and kills the child
-on app exit (`RunEvent::Exit`). No installers built so far bundle a sidecar,
-so until one does, a human starts the backend manually per §3.4 step 2.
-Verifying autostart end-to-end on rebuilt installers (probe must show live API
-data, not just ECONNREFUSED) is tracked as its own task (#41), separate from
-the §3.4 human gate (#36).
+on app exit (`RunEvent::Exit`). Because an external hard-kill or a crash never
+fires `RunEvent::Exit`, the spawned backend is additionally bound to a Windows
+kill-on-close job object (`windows-sys`, already in the dependency tree via
+Tauri; unit tests assert the limit flags round-trip AND that dropping the job
+terminates an assigned long-running process immediately), so a force-killed
+shell reaps the backend instead of leaving an orphan wedged on port 8000.
+
+**Verification evidence (headless, 2026-08-25, rebuilt installers at this
+code):** launched `target/release/nexus.exe` with `NEXUS_BACKEND_EXE` = backend
+venv python, `NEXUS_BACKEND_ARGS` = `-m uvicorn app.main:app --host 127.0.0.1
+--port 8000`, `NEXUS_BACKEND_CWD` = `backend`. Port 8000 listened 1.5 s after
+launch and `/health` returned healthy. The §3.5 CDP probe showed the Dashboard
+rendering LIVE API data — time usage, top applications, daily report — plus an
+in-page fetch of `/api/v1/settings` returning 200 JSON through the pinned
+absolute base, with zero console errors/exceptions (not merely a non-empty
+DOM). Graceful window close reaped the backend; `Stop-Process -Force` on the
+shell left no orphan and freed port 8000 within 3 s. A default run with no
+override and no sidecar skipped autostart and degraded cleanly.
+
+No installers bundle a sidecar yet, so until one does, a human populates data
+per §3.4 step 2 (manual start).
 
 ### 3.4 Human E2E pre-flight checklist (installer gate)
 
@@ -138,7 +155,10 @@ Get-FileHash frontend\src-tauri\target\release\bundle\msi\Nexus_0.1.0_x64_en-US.
 Get-FileHash frontend\src-tauri\target\release\bundle\nsis\Nexus_0.1.0_x64-setup.exe -Algorithm SHA256
 
 # 2. Start the backend MANUALLY first (exact command + working directory).
-#    Current installers predate the bec4179 autostart and bundle no sidecar.
+#    Current installers embed the autostart logic but bundle NO sidecar
+#    binary, and an installed copy has no NEXUS_BACKEND_EXE in its user
+#    environment — so the shell skips autostart and degrades. Manual start
+#    remains the reliable way to get a populated-data GUI pass.
 cd C:\Users\j\Projects\nexus\backend
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 #    leave this terminal running; sanity-check in a second terminal:
@@ -233,6 +253,18 @@ backend was running on that machine (expected: that installer predates
 `bec4179` autostart and bundles no sidecar). White-window defect is closed;
 the remaining gate is the data-populated pass in §3.4 step 5, plus the #41
 sidecar verification on rebuilt installers.
+
+**2026-08-25 #41 verification (rebuilt installers, autostart + job object):**
+probe against the rebuilt `target/release/nexus.exe` with the backend spawned
+via env override returned `rootChildCount=2`, a Dashboard populated with live
+API data (time usage, top applications nexus.exe/Code.exe/firefox.exe with
+percentages, daily report), an in-page fetch of `http://127.0.0.1:8000/api/v1/settings`
+→ 200 JSON (`observation_days: 14`), and 0 console errors/exceptions — live
+API payload proof, not just non-empty DOM. Orphan check: `Stop-Process -Force`
+on the shell mid-run left zero uvicorn processes and port 8000 free within 3 s
+(kill-on-close job object reaped them). The probe script now also prints a
+`rootTextSample` and a LIVE API section (health + settings fetch from inside
+the page).
 
 ## 4. Background Services (lifespan-managed)
 

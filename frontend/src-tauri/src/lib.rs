@@ -1,7 +1,10 @@
 //! Desktop shell for Nexus.
 //!
 //! Spawns the local FastAPI backend before the webview loads and shuts it
-//! down on app exit. The backend command is resolved as follows:
+//! down on app exit. On Windows the child is additionally bound to a
+//! kill-on-close job object, so a hard-killed or crashed shell still reaps
+//! the backend (RunEvent::Exit only fires on orderly exits). The backend
+//! command is resolved as follows:
 //!
 //! 1. `NEXUS_BACKEND_EXE` (+ optional `NEXUS_BACKEND_ARGS`, `NEXUS_BACKEND_CWD`,
 //!    `NEXUS_BACKEND_PORT`) — explicit override for development machines.
@@ -20,13 +23,144 @@ use std::time::{Duration, Instant};
 
 use tauri::Manager;
 
+#[cfg(windows)]
+mod win_job {
+    //! Windows job object wrapper: guarantees the spawned backend is
+    //! terminated even when the shell process is hard-killed or crashes,
+    //! where `RunEvent::Exit` never fires.
+
+    use std::os::windows::io::AsRawHandle;
+    use std::process::Child;
+
+    use windows_sys::Win32::Foundation::CloseHandle;
+    #[cfg(test)]
+    use windows_sys::Win32::System::JobObjects::QueryInformationJobObject;
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, SetInformationJobObject,
+        JobObjectExtendedLimitInformation, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+
+    /// Owns the sole handle to a kill-on-close job object.
+    ///
+    /// The raw HANDLE is not `Send`, but ownership is unambiguous: exactly
+    /// one live handle exists and it is only closed via `Drop`.
+    pub struct JobObject(windows_sys::Win32::Foundation::HANDLE);
+
+    // SAFETY: the job HANDLE is owned exclusively by this wrapper and never
+    // used from more than one thread at a time (all access is through
+    // `Mutex<Option<JobObject>>` or before spawning threads).
+    unsafe impl Send for JobObject {}
+
+    impl JobObject {
+        /// Creates a job whose members are terminated when the last handle
+        /// to it closes (including when this process dies for any reason).
+        pub fn new() -> Option<Self> {
+            unsafe {
+                let handle = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+                if handle.is_null() {
+                    return None;
+                }
+                let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                let ok = SetInformationJobObject(
+                    handle,
+                    JobObjectExtendedLimitInformation,
+                    &info as *const _ as *const core::ffi::c_void,
+                    std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                );
+                if ok == 0 {
+                    CloseHandle(handle);
+                    return None;
+                }
+                Some(Self(handle))
+            }
+        }
+
+        /// Puts `child` under this job's kill-on-close discipline.
+        ///
+        /// Note: assignment happens right after spawn, so there is a tiny
+        /// window in which a fast-exiting child could die outside the job;
+        /// harmless here because that means nothing survives anyway.
+        pub fn assign(&self, child: &Child) -> bool {
+            unsafe { AssignProcessToJobObject(self.0, child.as_raw_handle()) != 0 }
+        }
+
+        /// Reads back the configured limit flags (used by tests).
+        #[cfg(test)]
+        fn limit_flags(&self) -> u32 {
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+            let mut returned: u32 = 0;
+            let ok = unsafe {
+                QueryInformationJobObject(
+                    self.0,
+                    JobObjectExtendedLimitInformation,
+                    &mut info as *mut _ as *mut core::ffi::c_void,
+                    std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                    &mut returned,
+                )
+            };
+            if ok == 0 {
+                panic!("QueryInformationJobObject failed");
+            }
+            info.BasicLimitInformation.LimitFlags
+        }
+    }
+
+    impl Drop for JobObject {
+        fn drop(&mut self) {
+            // With JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, closing the last
+            // handle terminates every remaining process in the job.
+            unsafe { CloseHandle(self.0) };
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        #[test]
+        fn job_object_is_created_with_kill_on_close() {
+            let job = JobObject::new().expect("CreateJobObjectW should succeed");
+            assert_eq!(job.limit_flags(), JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE);
+        }
+
+        #[test]
+        fn dropping_job_terminates_assigned_process() {
+            let job = JobObject::new().expect("CreateJobObjectW should succeed");
+            let mut child = Command::new("cmd")
+                .args(["/c", "ping", "-n", "30", "127.0.0.1"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("cmd spawn should succeed");
+            assert!(job.assign(&child), "AssignProcessToJobObject failed");
+            drop(job);
+            let started = Instant::now();
+            child.wait().expect("child.wait should succeed");
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "child outlived its job close — kill-on-close did not fire"
+            );
+        }
+    }
+}
+
 const BACKEND_HOST: &str = "127.0.0.1";
 const DEFAULT_BACKEND_PORT: u16 = 8000;
 const HEALTH_TIMEOUT_SECS: u64 = 20;
 const POLL_INTERVAL_MS: u64 = 250;
 
-/// Owns the spawned backend process so it can be killed on app exit.
-struct BackendHandle(Mutex<Option<Child>>);
+/// Owns the spawned backend process so it can be killed on app exit, plus
+/// (on Windows) a kill-on-close job object that reaps the backend even when
+/// the shell itself is hard-killed or crashes and `RunEvent::Exit` never fires.
+struct BackendHandle {
+    child: Mutex<Option<Child>>,
+    #[cfg(windows)]
+    _job: Mutex<Option<win_job::JobObject>>,
+}
 
 /// Splits an argument string on whitespace (no quoting support).
 fn split_args(raw: &str) -> Vec<String> {
@@ -86,6 +220,20 @@ fn spawn_backend() -> Option<BackendHandle> {
                 .and_then(|raw| raw.parse::<u16>().ok())
                 .unwrap_or(DEFAULT_BACKEND_PORT);
             let pid = child.id();
+
+            #[cfg(windows)]
+            let job = {
+                let job = win_job::JobObject::new();
+                if let Some(j) = job.as_ref() {
+                    if !j.assign(&child) {
+                        eprintln!("nexus backend (pid {pid}) could not join kill-on-close job");
+                    }
+                } else {
+                    eprintln!("nexus backend (pid {pid}) runs without a kill-on-close job");
+                }
+                job
+            };
+
             thread::spawn(move || {
                 let deadline = Instant::now() + Duration::from_secs(HEALTH_TIMEOUT_SECS);
                 if wait_for_port(port, deadline) {
@@ -94,7 +242,11 @@ fn spawn_backend() -> Option<BackendHandle> {
                     eprintln!("nexus backend (pid {pid}) unreachable on port {port}");
                 }
             });
-            Some(BackendHandle(Mutex::new(Some(child))))
+            Some(BackendHandle {
+                child: Mutex::new(Some(child)),
+                #[cfg(windows)]
+                _job: Mutex::new(job),
+            })
         }
         Err(err) => {
             eprintln!("failed to spawn nexus backend '{exe}': {err}");
@@ -106,10 +258,18 @@ fn spawn_backend() -> Option<BackendHandle> {
 /// Kills the managed backend process, if one was spawned.
 fn shutdown_backend(handle: &tauri::AppHandle) {
     if let Some(state) = handle.try_state::<BackendHandle>() {
-        if let Ok(mut guard) = state.0.lock() {
+        if let Ok(mut guard) = state.child.lock() {
             if let Some(mut child) = guard.take() {
                 let _ = child.kill();
                 let _ = child.wait();
+            }
+        }
+        #[cfg(windows)]
+        {
+            // Dropping the last job handle terminates any surviving member
+            // processes — belt-and-braces behind the explicit kill above.
+            if let Ok(mut job) = state._job.lock() {
+                *job = None;
             }
         }
     }
