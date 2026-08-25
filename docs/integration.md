@@ -70,13 +70,15 @@ Config lives in `frontend/src-tauri/tauri.conf.json`:
 `beforeDevCommand: npm run dev`, `devUrl: http://127.0.0.1:5173`,
 `beforeBuildCommand: npm run build`, `frontendDist: ../dist`.
 
-**Status:** the Rust crate (`Cargo.toml`, `build.rs`, `src/main.rs`, `src/lib.rs`)
-is scaffolded and `cargo check` passes (Rust 1.98 / tauri 2.11). A placeholder
-app icon lives at `src-tauri/icons/icon.ico`. The interactive window launch
-(`npm run tauri dev`) is wired via the frontend `tauri` script but has not been
-manually verified yet; browser mode above remains the supported day-to-day path.
-The backend still must be started separately — it does not launch from the
-Tauri config today.
+**Status (verified 2026-08-24):** `npm run tauri dev` launches the desktop
+shell — a native window titled `Nexus` opens and renders the React Dashboard
+from the Vite dev server. Verified headlessly (automated launch → window-handle
+poll → screenshot): with the backend stopped, every Dashboard section shows its
+graceful `Could not load ...` state while the Vite proxy logs
+`ECONNREFUSED 127.0.0.1:8000`, proving the embedded webview executed the app
+and issued API calls. Start the backend first (§3.1 Terminal 1) for a fully
+populated window; the backend still does not launch from the Tauri config
+today. Browser mode remains the supported day-to-day path.
 
 ### 3.3 Packaged desktop build
 
@@ -85,7 +87,14 @@ Verified headless on 2026-08-24: `npm run tauri -- build` runs the full chain �
 (`target/release/nexus.exe`), then bundling produced both Windows installers:
 `bundle/msi/Nexus_0.1.0_x64_en-US.msi` (WiX) and
 `bundle/nsis/Nexus_0.1.0_x64-setup.exe` (NSIS). Installing/launching those
-installers still needs a GUI session. A packaged renderer loads from `file://`,
+installers still needs a GUI session. Installer SHA256 (build of 2026-08-24,
+commit `fafadae`):
+
+| Artifact | SHA256 | Bytes |
+| --- | --- | --- |
+| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `F1981D11DCECA4C17C6BCD614DF07F8FBB130A63F73C1AE3E3AD7453FB2C7E82` | 2,805,760 |
+| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `5565570ACE7F3C57C9AAE3FD8EC4F3C448C81E8D37763DDB41B9B0652685C182` | 1,881,549 |
+ A packaged renderer loads from `file://`,
 producing `Origin: null` — already an allowed CORS origin in `app/main.py`.
 The backend must be launched separately (or bundled as a sidecar process);
 it does not start automatically from the Tauri config today.
