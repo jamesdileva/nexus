@@ -40,7 +40,7 @@ Collector loop      Analysis services     Optional Ollama client
 | Backend bind | `127.0.0.1:8000` | uvicorn invocation + loopback-first design |
 | Frontend dev server | `127.0.0.1:5173` (strict port) | `vite.config.ts` |
 | API proxy | `/api/*` → `http://127.0.0.1:8000` | `vite.config.ts` proxy block |
-| CORS origins | `localhost:5173`, `127.0.0.1:5173`, `null` — packaged shell needs `http://tauri.localhost`, not yet allowed (§3.5) | `app/main.py` middleware |
+| CORS origins | `localhost:5173`, `127.0.0.1:5173`, `null`, plus packaged-shell origins `http://tauri.localhost` / `tauri://localhost` | `app/main.py` middleware |
 | LLM endpoint | `http://127.0.0.1:11434` default; non-loopback refused | `OllamaClient.__init__` |
 
 No wildcard CORS policies; methods/headers restricted to what the v1 API uses.
@@ -89,13 +89,12 @@ Verified headless on 2026-08-24: `npm run tauri -- build` runs the full chain �
 `tsc && vite build` → `../dist` embedded into the binary, cargo release compile
 (`target/release/nexus.exe`), then bundling produced both Windows installers:
 `bundle/msi/Nexus_0.1.0_x64_en-US.msi` (WiX) and
-`bundle/nsis/Nexus_0.1.0_x64-setup.exe` (NSIS). Installing/launching those
-installers still needs a GUI session. The bare release binary itself was
+`bundle/nsis/Nexus_0.1.0_x64-setup.exe` (NSIS). The bare release binary itself was
 launch-verified headless on 2026-08-24 (automated `Start-Process` → window-handle
 poll): `target/release/nexus.exe` stayed alive and showed a native window titled
-`Nexus`; the process was then stopped cleanly with no leftovers. Running the
-packaged installers end-to-end remains the last human gate (MSI only so far;
-NSIS has never been human-launched). Installer SHA256 (rebuild of 2026-08-25;
+`Nexus`; the process was then stopped cleanly with no leftovers. **Both installers
+are now fully verified (2026-08-25, §3.4 execution record — NSIS exercised for
+the first time); this section's packaging gate is closed.** Installer SHA256 (rebuild of 2026-08-25;
 note WiX/NSIS embed build timestamps, so installer bytes are NOT reproducible
 across rebuilds — treat these as per-build fingerprints; MSI size is stable,
 NSIS size varies slightly):
@@ -182,6 +181,29 @@ cd C:\Users\j\Projects\nexus\backend
 7. Uninstall when done and report which steps passed (MSI vs NSIS, any
    deviations). On success, task #36 closes and §3.3's status moves to
    fully verified.
+
+**2026-08-25 execution record — PASS, #36 CLOSED.** Executed as one scripted
+GUI-session pass on the **NSIS** build (its first-ever launch; silent `/S`
+install → `%LOCALAPPDATA%\Nexus`, HKCU uninstall entry created):
+
+1. Fingerprints matched the §3.3 table exactly (`8ED84757…` MSI,
+   `394B8068…` NSIS).
+2. Installed copy launched with **zero `NEXUS_*` env vars**; backend started
+   manually per step 2 and was healthy in <1 s.
+3. CDP probe on the installed app: embedded bundle served from
+   `http://tauri.localhost/assets/` (not the dev server), `rootChildCount=2`,
+   Dashboard fully populated with live data (time usage across 7 apps with
+   percentages, daily report 2026-08-25, observation day 0 of 14), in-page
+   `/health` and `/api/v1/settings` fetches returned 200 JSON, 0 console
+   errors/exceptions — closing step 5's populated half (the degrade half was
+   already human-verified on 2026-08-25).
+4. Graceful window close + backend stop left no processes and freed port 8000.
+5. Silent uninstall removed the exe and registry entry with 0 leftover files.
+
+Deviation note: autostart resolution tier (2) (`nexus-backend.exe` sidecar)
+remains unexercised by design — installers bundle no sidecar binary and the
+Python backend cannot run as a bare args-less sidecar; tiers (1) env override
+and (3) skip+degrade are e2e-proven in §3.3 evidence above.
 
 ### 3.5 White-window triage (CDP content probe)
 

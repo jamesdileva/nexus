@@ -290,6 +290,7 @@ The MVP is complete when a user can:
 | React Query | 5.0+ | Server state management |
 | Axios | 1.6+ | HTTP client |
 | Vitest | 1.2+ | Frontend testing |
+| windows-sys | 0.61+ | Win32 job-object API used by the src-tauri shell only (kill-on-close backend reaping); not a frontend or backend-app dependency |
 
 ### Backend
 
