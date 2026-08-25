@@ -1,0 +1,29 @@
+CDP + window-handle verification transcript — Task#47 goal#1 tauri-dev window-load re-verification
+Date: 2026-08-25. HEAD: 5aa66b1 (post 842ca80 sidecar-pair ladder). Command: npm run tauri dev
+from frontend/ — ZERO-assist run: no manual venv backend started; ports 8000/5173/9222 verified
+free before launch after a deep clean (lessons from two aborted passes: a Stop-Process on the
+uvicorn supervisor pid orphans its worker on 8000; a surviving ghost nexus.exe holds the
+app.nexus.desktop WebView2 user-data-folder lock, which silently starves the NEXT launch of both
+its main window and the CDP port — automated passes must taskkill /T stale nexus*, profile-scoped
+msedgewebview2, and uvicorn trees first). Debug build was incremental (~17 s).
+Probe tool: frontend/src-tauri/scripts/cdp_content_probe.mjs via
+WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222.
+Window-handle proof (EnumWindows sweep, not process existence):
+  hwnd=0xB04AA pid=10868 proc=nexus visible=True class='Tauri Window' title='Nexus'
+Process parentage: cargo.exe(22596) -> nexus.exe(10868) -> nexus-backend.exe(4476) ->
+PyInstaller onefile inner python(4000): the DEV shell resolves autostart tier (2) because
+tauri-build stages bundle.externalBin to target/debug/nexus-backend.exe (corrects the earlier
+"dev skips and degrades" note in integration.md §3.2).
+Verdict: React app rendered INSIDE the desktop shell from the Vite dev origin
+(http://127.0.0.1:5173/activity, readyState=complete, rootChildCount=2) with LIVE collected data,
+in-page /health and /api/v1/settings both 200 JSON through the running sidecar; 0 console
+errors/exceptions (2 benign react-router future-flag warnings). Cleanup: taskkill /T reaped the
+full tree including both sidecar pids; respawn sweep empty; ports 8000/5173/9222 freed.
+
+=== SNAPSHOT ===
+{"url":"http://127.0.0.1:5173/activity","title":"Nexus","readyState":"complete","scripts":["","http://127.0.0.1:5173/@vite/client","http://127.0.0.1:5173/src/main.tsx"],"rootChildCount":2,"rootHtmlSample":"<nav><a href=\"/\">Dashboard</a> | <a href=\"/activity\">Activity</a> | <a href=\"/browser\">Browser</a> | <a href=\"/insights\">Insights</a> | <a href=\"/recommendations\">Recommendations</a> | <a href=\"/feedback\">Feedback</a> | <a href=\"/workflows\">Workflows</a> | <a href=\"/onboarding\">Onboarding</a> | <a href=\"/settings\">Settings</a></nav><section aria-labelledby=\"activity-heading\"><h1 id=\"activity-headi","rootTextSample":"Dashboard | Activity | Browser | Insights | Recommendations | Feedback | Workflows | Onboarding | Settings Activity Overview ActivityBrowser Time window Last 1 day Last 7 days Last 30 days Time by application WindowsTerminal.exe <1m (85.4%) nexus.exe <1m (8.3%) firefox.exe <1m (6.3%) explorer.exe <1m (0.0%) App breakdown Application Category Time Share WindowsTerminal.exe Development <1m 85.4% nexus.exe Other <1m 8.3% firefox.exe Browsing <1m 6.3% explorer.exe System <1m 0.0% Daily totals 2026-08-25: <1m","htmlLen":3531}
+=== LIVE API ===
+{"status":200,"contentType":"application/json","body":"{\"status\":\"healthy\"}","settingsStatus":200,"settingsBody":"{\"permissions\":{},\"observation_days\":14,\"ai_enabled\":true}"}
+=== ERRORS (2 warnings, 0 errors/exceptions) ===
+CONSOLE.warning: ⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+CONSOLE.warning: ⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativeSplatPath.

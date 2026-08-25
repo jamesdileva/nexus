@@ -70,18 +70,27 @@ Config lives in `frontend/src-tauri/tauri.conf.json`:
 `beforeDevCommand: npm run dev`, `devUrl: http://127.0.0.1:5173`,
 `beforeBuildCommand: npm run build`, `frontendDist: ../dist`.
 
-**Status (verified 2026-08-24):** `npm run tauri dev` launches the desktop
-shell — a native window titled `Nexus` opens and renders the React Dashboard
-from the Vite dev server. Verified headlessly (automated launch → window-handle
-poll → screenshot): with the backend stopped, every Dashboard section shows its
-graceful `Could not load ...` state while the Vite proxy logs
-`ECONNREFUSED 127.0.0.1:8000`, proving the embedded webview executed the app
-and issued API calls. Start the backend first (§3.1 Terminal 1) for a fully
-populated window. As of commit `bec4179` the Rust shell itself attempts to
-autostart a local backend before opening the window (see §3.3); in dev, with
-no `NEXUS_BACKEND_EXE` set and no sidecar next to the debug exe, it skips and
-degrades, so starting the backend manually (§3.1 Terminal 1) remains the
-reliable dev path. Browser mode remains the supported day-to-day path.
+**Status (re-verified 2026-08-25 at the D#1114 bar, post sidecar wiring):**
+`npm run tauri dev` launches the desktop shell — a native window titled `Nexus`
+opens and renders the React app from the Vite dev server. Evidence: EnumWindows
+handle proof (`class='Tauri Window' title='Nexus' visible=True`) plus a CDP
+rendered-content probe showing the webview executed the app (`rootChildCount=2`,
+populated Dashboard/Activity DOM from the dev origin) and issued API calls that
+returned live data — transcript archived at
+`docs/evidence/cdp-20260825-tauri-dev-windowload.txt`.
+
+Since the sidecar wiring (commit `3792a38`), tauri-build stages
+`bundle.externalBin` to `target/debug/nexus-backend.exe`, so **in dev the shell's
+autostart resolves tier (2) and spawns the bundled sidecar on port 8000 by
+itself** — an earlier note claiming dev "skips and degrades" is stale. A plain
+`npm run tauri dev` is therefore zero-assist; starting the venv backend manually
+(§3.1 Terminal 1) is only needed to test un-frozen backend code (the sidecar is a
+frozen build) or to control port 8000 ownership. Automation note: scripted
+relaunches must first `taskkill /T` stale `nexus*`, profile-scoped
+`msedgewebview2.exe` (`app.nexus.desktop` user-data-folder lock), and uvicorn
+process trees — a leftover WebView2 pool silently starves the next launch of both
+its main window and the CDP debug port. Browser mode remains the supported
+day-to-day path.
 
 ### 3.3 Packaged desktop build
 
