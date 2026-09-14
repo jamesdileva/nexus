@@ -3,6 +3,7 @@ import {
   fetchInsights,
   fetchKnowledgeGraph,
   fetchPredictiveInsights,
+  generateInsights,
   generatePredictions,
   type GenerateInsightsData,
   type InsightListData,
@@ -27,6 +28,16 @@ export function useGeneratePredictions() {
   const queryClient = useQueryClient();
   return useMutation<GenerateInsightsData, Error>({
     mutationFn: generatePredictions,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['insights'] });
+    },
+  });
+}
+
+export function useGenerateInsights() {
+  const queryClient = useQueryClient();
+  return useMutation<GenerateInsightsData, Error>({
+    mutationFn: generateInsights,
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['insights'] });
     },

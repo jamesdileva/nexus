@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RecommendationData } from '../api/recommendations';
 import { RecommendationProvider } from '../contexts/RecommendationContext';
 import {
+  useGenerateRecommendations,
   useRecommendation,
   useRecommendations,
   useSubmitFeedback,
 } from '../hooks/useRecommendations';
+import { useOnboardingStatus } from '../hooks/useOnboarding';
 import Recommendations from './Recommendations';
 
 vi.mock('../hooks/useRecommendations', () => ({
@@ -14,11 +16,20 @@ vi.mock('../hooks/useRecommendations', () => ({
   useRecommendation: vi.fn(),
   useUpdateRecommendationStatus: vi.fn(),
   useSubmitFeedback: vi.fn(),
+  useGenerateRecommendations: vi.fn(),
+}));
+
+vi.mock('../hooks/useOnboarding', () => ({
+  useOnboardingStatus: vi.fn(),
+  useCompleteOnboarding: vi.fn(),
+  useRestartObservation: vi.fn(),
 }));
 
 const mockList = vi.mocked(useRecommendations);
 const mockDetail = vi.mocked(useRecommendation);
 const mockSubmit = vi.mocked(useSubmitFeedback);
+const mockGenerate = vi.mocked(useGenerateRecommendations);
+const mockOnboarding = vi.mocked(useOnboardingStatus);
 
 const recA: RecommendationData = {
   id: 'rec-a',
@@ -61,6 +72,8 @@ beforeEach(() => {
   mockList.mockReset();
   mockDetail.mockReset();
   mockSubmit.mockReset();
+  mockGenerate.mockReset();
+  mockOnboarding.mockReset();
   mockDetail.mockReturnValue({
     data: undefined,
     isLoading: false,
@@ -70,6 +83,22 @@ beforeEach(() => {
     mutate: vi.fn(),
     isPending: false,
     isSuccess: false,
+    isError: false,
+  } as never);
+  mockGenerate.mockReturnValue({
+    mutate: vi.fn(),
+    isPending: false,
+    isSuccess: false,
+    isError: false,
+    data: undefined,
+  } as never);
+  mockOnboarding.mockReturnValue({
+    data: {
+      onboarding_complete: true,
+      observation_days_remaining: 0,
+      observation_complete: true,
+    },
+    isLoading: false,
     isError: false,
   } as never);
 });
@@ -161,5 +190,40 @@ describe('Recommendations page', () => {
     expect(
       screen.getByRole('list', { name: 'Recommendations' }),
     ).toBeInTheDocument();
+  });
+
+  it('shows the observation gate note while the period is running', () => {
+    mockList.mockReturnValue(listResult([]) as never);
+    mockOnboarding.mockReturnValue({
+      data: {
+        onboarding_complete: true,
+        observation_days_remaining: 5,
+        observation_days: 7,
+        observation_elapsed_days: 2,
+        observation_complete: false,
+        event_count: 12,
+      },
+      isLoading: false,
+      isError: false,
+    } as never);
+    renderPage();
+    expect(screen.getByTestId('observation-gate-note')).toHaveTextContent(
+      /still observing/i,
+    );
+  });
+
+  it('triggers generation from the Generate now button', () => {
+    const mutate = vi.fn();
+    mockList.mockReturnValue(listResult([]) as never);
+    mockGenerate.mockReturnValue({
+      mutate,
+      isPending: false,
+      isSuccess: false,
+      isError: false,
+      data: undefined,
+    } as never);
+    renderPage();
+    fireEvent.click(screen.getByTestId('generate-recommendations'));
+    expect(mutate).toHaveBeenCalledTimes(1);
   });
 });

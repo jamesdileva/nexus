@@ -161,7 +161,7 @@ describe('Dashboard', () => {
       await screen.findByText('Recommendation preview'),
     ).toBeInTheDocument();
     expect(
-      await screen.findByText(/observation period completes/i),
+      await screen.findByText(/no recommendations yet/i),
     ).toBeInTheDocument();
     expect(await screen.findByText('None recorded yet')).toBeInTheDocument();
   });

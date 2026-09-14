@@ -48,3 +48,56 @@ class TestRestartOnboarding:
         response = client.post("/api/v1/onboarding/restart")
         assert response.status_code == 200
         assert response.json() == {"onboarding_complete": False}
+
+
+class TestObservationStatus:
+    def test_status_reports_wall_clock_progress_and_data_volume(
+        self, client
+    ) -> None:
+        client.post("/api/v1/onboarding/complete")
+        client.post(
+            "/api/v1/activity/events/",
+            json={
+                "events": [
+                    {
+                        "event_type": "app_focus",
+                        "application": "code.exe",
+                        "duration_ms": 60000,
+                    }
+                ]
+            },
+        )
+        first = client.get("/api/v1/onboarding/status").json()
+        assert first["onboarding_complete"] is True
+        assert first["observation_start"] is not None
+        assert first["observation_days"] >= 7
+        assert first["observation_elapsed_days"] == 0
+        assert first["observation_complete"] is False
+        assert first["event_count"] == 1
+        assert first["distinct_active_days"] == 1
+        # A reload (second read) must not reset the clock.
+        second = client.get("/api/v1/onboarding/status").json()
+        assert second["observation_start"] == first["observation_start"]
+        assert second["observation_days_remaining"] == first[
+            "observation_days_remaining"
+        ]
+
+    def test_status_complete_after_window_elapses(self, client, engine) -> None:
+        from datetime import datetime, timedelta, timezone
+        from sqlmodel import Session
+
+        from app.api.v1.onboarding import ensure_default_user
+
+        client.post("/api/v1/onboarding/complete")
+        with Session(engine) as session:
+            user = ensure_default_user(session)
+            user.observation_start = datetime.now(timezone.utc).replace(
+                tzinfo=None
+            ) - timedelta(days=30)
+            user.observation_days = 7
+            session.add(user)
+            session.commit()
+        body = client.get("/api/v1/onboarding/status").json()
+        assert body["observation_complete"] is True
+        assert body["observation_days_remaining"] == 0
+        assert body["observation_elapsed_days"] >= 30

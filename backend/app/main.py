@@ -22,7 +22,11 @@ async def lifespan(_: FastAPI):
     """Initialize local storage and start background collection + scheduling."""
     connection.init_db()
     collector = asyncio.create_task(run_collection_loop())
-    scheduler_task = asyncio.create_task(RecommendationScheduler().schedule_daily())
+    # Short-delayed catch-up so a restart days after the observation window
+    # generates promptly instead of waiting another full 24h interval.
+    scheduler_task = asyncio.create_task(
+        RecommendationScheduler().schedule_daily(startup_delay_seconds=5.0)
+    )
     yield
     for task in (collector, scheduler_task):
         task.cancel()
@@ -75,8 +79,12 @@ def read_root() -> dict:
 
 @app.get("/health")
 def health_check() -> dict:
-    """Detailed health check endpoint."""
-    return {"status": "healthy"}
+    """Detailed health check endpoint (includes DB path for diagnostics)."""
+    try:
+        db_path = str(connection.get_database_path())
+    except Exception:
+        db_path = "unknown"
+    return {"status": "healthy", "db_path": db_path}
 
 
 app.include_router(api_router, prefix="/api/v1")

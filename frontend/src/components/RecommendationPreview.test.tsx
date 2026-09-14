@@ -58,7 +58,7 @@ describe('RecommendationPreview', () => {
   it('shows the pre-observation empty state', () => {
     renderPreview(<RecommendationPreview recommendations={[]} />);
     expect(
-      screen.getByText(/observation period completes/i),
+      screen.getByText(/no recommendations yet/i),
     ).toBeInTheDocument();
   });
 });

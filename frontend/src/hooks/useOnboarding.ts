@@ -10,6 +10,8 @@ export function useOnboardingStatus() {
   return useQuery<OnboardingStatus, Error>({
     queryKey: ['onboarding', 'status'],
     queryFn: fetchOnboardingStatus,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
   });
 }
 

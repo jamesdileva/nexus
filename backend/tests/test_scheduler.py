@@ -8,6 +8,7 @@ import pytest
 from sqlmodel import Session
 
 from app.db.models import BehaviorProfile, Recommendation, User
+from app.repositories.activity import ActivityRepository
 from app.repositories.behavior import BehaviorRepository
 from app.repositories.recommendations import RecommendationRepository
 from app.services.analysis.behavior_engine import BehaviorEngineService
@@ -222,3 +223,49 @@ class TestScheduleDailyLoop:
             return len(calls)
 
         assert asyncio.run(scenario()) >= 2
+
+    def test_startup_catch_up_runs_without_waiting_full_interval(
+        self, engine, monkeypatch
+    ) -> None:
+        """Reload must not reset a 24h countdown: first pass is immediate."""
+        scheduler = _scheduler(engine)
+        scheduler.interval_seconds = 3600.0
+        calls: list[int] = []
+        monkeypatch.setattr(scheduler, "run_now", lambda: calls.append(1))
+
+        async def scenario() -> int:
+            task = asyncio.create_task(
+                scheduler.schedule_daily(startup_delay_seconds=0)
+            )
+            await asyncio.sleep(0.05)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            return len(calls)
+
+        assert asyncio.run(scenario()) >= 1
+
+    def test_run_now_builds_missing_profile_then_generates(
+        self, session, engine
+    ) -> None:
+        """End-to-end catch-up: events -> profile -> recommendations."""
+        from app.repositories.activity import ActivityEventCreate
+
+        user = _make_user(session, started_days_ago=30)
+        repo_events = ActivityRepository(session)
+        base = _utcnow() - timedelta(days=10, hours=2)
+        for index in range(12):
+            repo_events.create_event(
+                ActivityEventCreate(
+                    user_id=user.id,
+                    event_type="app_focus",
+                    application=f"app{index:02d}.exe",
+                    duration_ms=60000,
+                    timestamp=base + timedelta(minutes=index),
+                )
+            )
+        assert BehaviorRepository(session).get_latest_profile(user.id) is None
+        created = _scheduler(engine).run_now()
+        assert BehaviorRepository(session).get_latest_profile(user.id) is not None
+        stored = RecommendationRepository(session).get_multi(user.id)
+        assert len(stored) == len(created)

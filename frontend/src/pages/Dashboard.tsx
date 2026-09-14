@@ -46,6 +46,10 @@ export default function Dashboard() {
       <ObservationProgress />
 
       <h2>Time usage</h2>
+      <p data-testid="today-boundary-note">
+        Day boundary is UTC midnight; the counter resets daily while history is
+        kept.
+      </p>
       {isLoading && <p role="status">Loading activity data…</p>}
       {isError && (
         <p role="alert">

@@ -15,7 +15,11 @@ export default function RecommendationPreview({
 }: RecommendationPreviewProps) {
   if (recommendations.length === 0) {
     return (
-      <p>Recommendations appear here once the observation period completes.</p>
+      <p>
+        No recommendations yet. Descriptive insights appear as soon as data is
+        collected; prescriptive recommendations unlock once the observation
+        period completes — or run Generate now on the Recommendations page.
+      </p>
     );
   }
   const preview = recommendations.slice(0, PREVIEW_LIMIT);

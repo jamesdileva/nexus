@@ -88,6 +88,18 @@ export async function fetchRecommendations(
   return data;
 }
 
+export interface GenerateRecommendationsData {
+  generated: number;
+  recommendations: RecommendationData[];
+}
+
+export async function generateRecommendations(): Promise<GenerateRecommendationsData> {
+  const { data } = await api.post<GenerateRecommendationsData>(
+    '/recommendations/generate',
+  );
+  return data;
+}
+
 export async function fetchRecommendation(
   id: string,
 ): Promise<RecommendationData> {

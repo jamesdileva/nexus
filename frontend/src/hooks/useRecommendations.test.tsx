@@ -4,11 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchRecommendation,
   fetchRecommendations,
+  generateRecommendations,
   submitFeedback,
   updateRecommendationStatus,
 } from '../api/recommendations';
 import {
   FEEDBACK_STATUS_BY_RATING,
+  useGenerateRecommendations,
   useRecommendation,
   useRecommendations,
   useSubmitFeedback,
@@ -26,6 +28,7 @@ vi.mock('../api/recommendations', async () => {
     fetchRecommendation: vi.fn(),
     updateRecommendationStatus: vi.fn(),
     submitFeedback: vi.fn(),
+    generateRecommendations: vi.fn(),
   };
 });
 
@@ -33,6 +36,7 @@ const mockList = vi.mocked(fetchRecommendations);
 const mockDetail = vi.mocked(fetchRecommendation);
 const mockUpdate = vi.mocked(updateRecommendationStatus);
 const mockFeedback = vi.mocked(submitFeedback);
+const mockGenerate = vi.mocked(generateRecommendations);
 
 function makeWrapper() {
   const client = new QueryClient({
@@ -50,6 +54,7 @@ beforeEach(() => {
   mockDetail.mockReset();
   mockUpdate.mockReset();
   mockFeedback.mockReset();
+  mockGenerate.mockReset();
 });
 
 describe('useRecommendations', () => {
@@ -123,8 +128,7 @@ describe('useUpdateRecommendationStatus', () => {
   });
 });
 
-describe('useSubmitFeedback', () => {
-  it('maps ratings to lifecycle statuses and chains both calls', async () => {
+describe('useSubmitFeedback', () => {  it('maps ratings to lifecycle statuses and chains both calls', async () => {
     mockFeedback.mockResolvedValue({
       id: 'fb-1',
       recommendation_id: 'rec-1',
@@ -156,5 +160,20 @@ describe('useSubmitFeedback', () => {
     });
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(mockUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe('useGenerateRecommendations', () => {
+  it('posts once and reports the generated count', async () => {
+    mockGenerate.mockResolvedValue({ generated: 2, recommendations: [] });
+    const { result } = renderHook(() => useGenerateRecommendations(), {
+      wrapper: makeWrapper(),
+    });
+    act(() => {
+      result.current.mutate();
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+    expect(result.current.data?.generated).toBe(2);
   });
 });

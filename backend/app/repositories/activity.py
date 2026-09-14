@@ -216,6 +216,22 @@ class ActivityRepository(BaseRepository):
         )
         return int(self.session.exec(statement).one())
 
+    def get_distinct_active_days(
+        self, user_id: str, start: Optional[datetime] = None
+    ) -> int:
+        """Count distinct UTC calendar days with at least one event.
+
+        Used by the onboarding status payload so the frontend can tell
+        "waiting for wall-clock time" apart from "waiting for data".
+        """
+        statement = select(ActivityEvent.timestamp).where(
+            ActivityEvent.user_id == user_id,
+        )
+        if start is not None:
+            statement = statement.where(ActivityEvent.timestamp >= start)
+        stamps = self.session.exec(statement).all()
+        return len({stamp.date() for stamp in stamps})
+
     def create_browser_visit(
         self,
         user_id: str,

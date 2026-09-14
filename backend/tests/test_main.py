@@ -15,11 +15,21 @@ async def _fake_collection_loop() -> None:
     await asyncio.sleep(3600)
 
 
+async def _fake_schedule_daily(*args, **kwargs) -> None:
+    """Stand-in for the scheduler: blocks until cancelled (no real DB)."""
+    await asyncio.sleep(3600)
+
+
 def test_lifespan_initializes_db_and_stops_collector() -> None:
     with (
         patch.object(main_module.connection, "init_db") as mock_init_db,
         patch.object(
             main_module, "run_collection_loop", _fake_collection_loop
+        ),
+        patch.object(
+            main_module.RecommendationScheduler,
+            "schedule_daily",
+            _fake_schedule_daily,
         ),
     ):
         with TestClient(app) as client:

@@ -5,6 +5,7 @@ import {
   fetchInsights,
   fetchKnowledgeGraph,
   fetchPredictiveInsights,
+  generateInsights,
   generatePredictions,
   type InsightData,
 } from '../api/analysis';
@@ -33,6 +34,7 @@ vi.mock('../api/analysis', async () => {
     fetchInsights: vi.fn(),
     fetchPredictiveInsights: vi.fn(),
     generatePredictions: vi.fn(),
+    generateInsights: vi.fn(),
     fetchKnowledgeGraph: vi.fn(),
   };
 });
@@ -43,6 +45,7 @@ const mockWorkflows = vi.mocked(fetchWorkflows);
 const mockHistory = vi.mocked(fetchInsights);
 const mockPredictive = vi.mocked(fetchPredictiveInsights);
 const mockGenerate = vi.mocked(generatePredictions);
+const mockGenerateInsights = vi.mocked(generateInsights);
 const mockGraph = vi.mocked(fetchKnowledgeGraph);
 
 const historicalInsight: InsightData = {
@@ -74,6 +77,7 @@ beforeEach(() => {
   mockHistory.mockReset();
   mockPredictive.mockReset();
   mockGenerate.mockReset();
+  mockGenerateInsights.mockReset();
   mockGraph.mockReset();
   mockWorkflows.mockResolvedValue({ workflows: [] });
   mockHistory.mockResolvedValue({ insights: [], total: 0 });
@@ -344,5 +348,17 @@ describe('Insights', () => {
     expect(screen.getByTestId('graph-summary')).toHaveTextContent(
       '2 nodes · 1 edge',
     );
+  });
+
+  it('triggers one insight generation pass from the historical tab', async () => {
+    mockGenerateInsights.mockResolvedValue({ generated: 1, insights: [] });
+    render(<Insights />, { wrapper: createWrapper() });
+    fireEvent.click(screen.getByTestId('generate-insights'));
+    await waitFor(() =>
+      expect(screen.getByTestId('insights-generate-result')).toHaveTextContent(
+        'Generated 1 insight.',
+      ),
+    );
+    expect(mockGenerateInsights).toHaveBeenCalledTimes(1);
   });
 });

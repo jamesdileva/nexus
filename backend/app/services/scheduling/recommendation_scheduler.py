@@ -3,6 +3,12 @@
 Generation runs only after the configured observation period has
 completed (rule 4: observation before recommendation) and is exposed as
 an asyncio background loop plus an immediate `run_now()` trigger.
+
+The observation clock is wall-clock time persisted in SQLite
+(`users.observation_start`), so the app may be closed during the waiting
+period. To avoid requiring 24h of continuous uptime, the background loop
+runs a short-delayed catch-up pass on startup and `run_now()` ensures a
+behavior profile exists before generating.
 """
 
 from __future__ import annotations
@@ -24,6 +30,9 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_INTERVAL_HOURS = 24.0
 DEFAULT_OBSERVATION_DAYS = 14
+# Short post-startup delay before the catch-up pass so DB init and the
+# collector settle first. Production passes 5s via main.py; tests use 0.
+DEFAULT_STARTUP_DELAY_SECONDS = 0.0
 SessionFactory = Callable[[], Session]
 
 
@@ -40,14 +49,14 @@ def _default_session_factory() -> Session:
 
 
 def observation_period_complete(user: Optional[User]) -> bool:
-    """True once onboarding finished and the observation window elapsed."""
-    if user is None or not user.onboarding_complete:
-        return False
-    if user.observation_start is None:
-        return False
-    days = user.observation_days or DEFAULT_OBSERVATION_DAYS
-    elapsed = (_utcnow() - user.observation_start).days
-    return elapsed >= days
+    """True once onboarding finished and the observation window elapsed.
+
+    Delegates to the onboarding single source of truth so the gate and the
+    status endpoint can never drift apart.
+    """
+    from app.api.v1.onboarding import is_observation_complete
+
+    return is_observation_complete(user)
 
 
 def maybe_generate_recommendations(
@@ -81,8 +90,27 @@ class RecommendationScheduler:
         self.session_factory = session_factory or _default_session_factory
         self.interval_seconds = max(float(interval_hours), 0.0) * 3600.0
 
-    async def schedule_daily(self) -> None:
-        """Wait one interval, generate, repeat — until cancelled."""
+    async def schedule_daily(
+        self, startup_delay_seconds: float = DEFAULT_STARTUP_DELAY_SECONDS
+    ) -> None:
+        """Catch-up pass shortly after startup, then generate every interval.
+
+        The startup pass is what fixes the "must keep the app open 24h"
+        bug: previously the loop slept a full interval before the first
+        `run_now()`, so every restart reset the countdown. Deduplication in
+        the opportunity engine (existing titles, dismissals included) makes
+        repeat catch-up passes safe.
+        """
+        if startup_delay_seconds > 0:
+            await asyncio.sleep(startup_delay_seconds)
+        else:
+            await asyncio.sleep(0)
+        try:
+            self.run_now()
+        except Exception:
+            logger.warning(
+                "Scheduled recommendation generation failed", exc_info=True
+            )
         while True:
             await asyncio.sleep(self.interval_seconds)
             try:
@@ -92,6 +120,31 @@ class RecommendationScheduler:
                     "Scheduled recommendation generation failed", exc_info=True
                 )
 
+    def _ensure_profile(self, session: Session, user_id: str) -> bool:
+        """Build a behavior profile when none exists yet (lazy import).
+
+        Returns True when a profile is available afterwards. Failures are
+        swallowed: the caller falls back to the gated empty result.
+        """
+        try:
+            from app.repositories.behavior import BehaviorRepository
+            from app.services.analysis.behavior_engine import (
+                BehaviorEngineService,
+            )
+
+            if BehaviorRepository(session).get_latest_profile(user_id) is None:
+                BehaviorEngineService(session).build_profile(user_id)
+                return (
+                    BehaviorRepository(session).get_latest_profile(user_id)
+                    is not None
+                )
+            return True
+        except Exception:
+            logger.warning(
+                "Profile ensure failed for user %s", user_id, exc_info=True
+            )
+            return False
+
     def run_now(self) -> list[Recommendation]:
         """One immediate gated pass for the current (first) user."""
         with self.session_factory() as session:
@@ -99,6 +152,21 @@ class RecommendationScheduler:
             if user is None or not observation_period_complete(user):
                 return []
             try:
+                from app.repositories.behavior import BehaviorRepository
+                from app.repositories.recommendations import (
+                    RecommendationRepository,
+                )
+
+                had_profile = (
+                    BehaviorRepository(session).get_latest_profile(user.id)
+                    is not None
+                )
+                if not had_profile:
+                    # build_profile() triggers generation via its own hook;
+                    # return whatever is stored so callers see the new rows
+                    # instead of an empty second-pass result (dedupe guard).
+                    self._ensure_profile(session, user.id)
+                    return RecommendationRepository(session).get_multi(user.id)
                 return OpportunityEngineService(session).generate_recommendations(
                     user.id
                 )

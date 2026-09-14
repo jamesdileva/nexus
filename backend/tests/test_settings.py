@@ -133,10 +133,11 @@ class TestObservationWindow:
         assert completed.status_code == 200
 
         status = client.get("/api/v1/onboarding/status")
-        assert status.json() == {
-            "onboarding_complete": True,
-            "observation_days_remaining": 7,
-        }
+        body = status.json()
+        assert body["onboarding_complete"] is True
+        assert body["observation_days_remaining"] == 7
+        assert body["observation_days"] == 7
+        assert body["observation_complete"] is False
 
     def test_remaining_counts_down_from_configured_period(self, engine, client) -> None:
         client.put(

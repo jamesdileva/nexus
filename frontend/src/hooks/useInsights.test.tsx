@@ -5,10 +5,12 @@ import {
   fetchInsights,
   fetchKnowledgeGraph,
   fetchPredictiveInsights,
+  generateInsights,
   generatePredictions,
   type InsightListData,
 } from '../api/analysis';
 import {
+  useGenerateInsights,
   useGeneratePredictions,
   useInsights,
   useKnowledgeGraph,
@@ -25,6 +27,7 @@ vi.mock('../api/analysis', async () => {
     fetchInsights: vi.fn(),
     fetchPredictiveInsights: vi.fn(),
     generatePredictions: vi.fn(),
+    generateInsights: vi.fn(),
     fetchKnowledgeGraph: vi.fn(),
   };
 });
@@ -32,6 +35,7 @@ vi.mock('../api/analysis', async () => {
 const mockHistory = vi.mocked(fetchInsights);
 const mockPredictive = vi.mocked(fetchPredictiveInsights);
 const mockGenerate = vi.mocked(generatePredictions);
+const mockGenerateInsights = vi.mocked(generateInsights);
 const mockGraph = vi.mocked(fetchKnowledgeGraph);
 
 const historyPage: InsightListData = {
@@ -54,6 +58,7 @@ beforeEach(() => {
   mockHistory.mockReset();
   mockPredictive.mockReset();
   mockGenerate.mockReset();
+  mockGenerateInsights.mockReset();
   mockGraph.mockReset();
 });
 
@@ -134,5 +139,18 @@ describe('insight hooks', () => {
     await waitFor(() =>
       expect(mockHistory.mock.calls.length).toBeGreaterThan(1),
     );
+  });
+
+  it('useGenerateInsights posts to the AI endpoint once', async () => {
+    mockGenerateInsights.mockResolvedValue({ generated: 1, insights: [] });
+    const { result } = renderHook(() => useGenerateInsights(), {
+      wrapper: createWrapper(),
+    });
+    let payload: { generated: number } | undefined;
+    await act(async () => {
+      payload = await result.current.mutateAsync();
+    });
+    expect(mockGenerateInsights).toHaveBeenCalledTimes(1);
+    expect(payload?.generated).toBe(1);
   });
 });

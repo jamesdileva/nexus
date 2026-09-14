@@ -3,11 +3,13 @@ import {
   fetchFeedbackHistory,
   fetchRecommendation,
   fetchRecommendations,
+  generateRecommendations,
   submitFeedback,
   updateRecommendationStatus,
   type FeedbackHistoryData,
   type FeedbackRating,
   type FeedbackResultData,
+  type GenerateRecommendationsData,
   type RecommendationData,
   type RecommendationListData,
   type RecommendationStatus,
@@ -33,6 +35,16 @@ export function useRecommendations(
     queryKey: ['recommendations', 'list', status ?? 'all', limit ?? 'none'],
     queryFn: () => fetchRecommendations(status, limit),
     refetchInterval: REFRESH_INTERVAL_MS,
+  });
+}
+
+export function useGenerateRecommendations() {
+  const queryClient = useQueryClient();
+  return useMutation<GenerateRecommendationsData, Error>({
+    mutationFn: generateRecommendations,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['recommendations'] });
+    },
   });
 }
 

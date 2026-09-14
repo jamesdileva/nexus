@@ -67,6 +67,11 @@ export async function generatePredictions(): Promise<GenerateInsightsData> {
   return data;
 }
 
+export async function generateInsights(): Promise<GenerateInsightsData> {
+  const { data } = await api.post<GenerateInsightsData>('/analysis/generate');
+  return data;
+}
+
 export async function fetchKnowledgeGraph(): Promise<KnowledgeGraphData> {
   const { data } = await api.get<KnowledgeGraphData>(
     '/analysis/knowledge-graph',

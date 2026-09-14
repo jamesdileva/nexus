@@ -48,6 +48,31 @@ def current_user_id(session: Annotated[Session, Depends(get_session)]) -> str:
     return user.id if user is not None else NO_USER_ID
 
 
+def observation_elapsed_days(user: Optional[User]) -> int:
+    """Full 24h periods elapsed since observation_start (wall-clock)."""
+    if user is None or user.observation_start is None:
+        return 0
+    return max(0, (_utcnow() - user.observation_start).days)
+
+
+def is_observation_complete(user: Optional[User]) -> bool:
+    """True once onboarding finished and the wall-clock window elapsed.
+
+    The clock runs while the app is closed (observation_start is persisted
+    in SQLite); no continuous uptime is required.
+    """
+    if user is None or not user.onboarding_complete:
+        return False
+    if user.observation_start is None:
+        return False
+    total = (
+        user.observation_days
+        if user.observation_days
+        else DEFAULT_OBSERVATION_DAYS
+    )
+    return observation_elapsed_days(user) >= total
+
+
 def observation_days_remaining(user: Optional[User]) -> int:
     """Days left in the observation window (configured period until it starts)."""
     total = (
@@ -57,8 +82,25 @@ def observation_days_remaining(user: Optional[User]) -> int:
     )
     if user is None or user.observation_start is None:
         return total
-    elapsed_days = (_utcnow() - user.observation_start).days
-    return max(0, total - elapsed_days)
+    return max(0, total - observation_elapsed_days(user))
+
+
+def observation_stats(user: Optional[User], session: Session) -> dict[str, int]:
+    """Event volume backing the status payload (never raises)."""
+    if user is None:
+        return {"event_count": 0, "distinct_active_days": 0}
+    try:
+        from app.repositories.activity import ActivityRepository
+
+        repository = ActivityRepository(session)
+        return {
+            "event_count": repository.get_count(user.id),
+            "distinct_active_days": repository.get_distinct_active_days(
+                user.id, start=user.observation_start
+            ),
+        }
+    except Exception:
+        return {"event_count": 0, "distinct_active_days": 0}
 
 
 class OnboardingStatusResponse(BaseModel):
@@ -66,6 +108,12 @@ class OnboardingStatusResponse(BaseModel):
 
     onboarding_complete: bool
     observation_days_remaining: int
+    observation_start: Optional[datetime] = None
+    observation_days: int = DEFAULT_OBSERVATION_DAYS
+    observation_elapsed_days: int = 0
+    observation_complete: bool = False
+    event_count: int = 0
+    distinct_active_days: int = 0
 
 
 class OnboardingCompleteResponse(BaseModel):
@@ -87,11 +135,27 @@ router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 def onboarding_status(
     session: Annotated[Session, Depends(get_session)],
 ) -> OnboardingStatusResponse:
-    """Check whether onboarding is complete and how many days remain."""
+    """Check whether onboarding is complete and how many days remain.
+
+    Descriptive insight endpoints (profile/workflows/friction/insights) are
+    intentionally NOT gated on this status — only prescriptive recommendation
+    generation waits for the observation window.
+    """
     user = find_default_user(session)
+    stats = observation_stats(user, session)
     return OnboardingStatusResponse(
         onboarding_complete=user.onboarding_complete if user else False,
         observation_days_remaining=observation_days_remaining(user),
+        observation_start=user.observation_start if user else None,
+        observation_days=(
+            user.observation_days
+            if user is not None and user.observation_days
+            else DEFAULT_OBSERVATION_DAYS
+        ),
+        observation_elapsed_days=observation_elapsed_days(user),
+        observation_complete=is_observation_complete(user),
+        event_count=stats["event_count"],
+        distinct_active_days=stats["distinct_active_days"],
     )
 
 

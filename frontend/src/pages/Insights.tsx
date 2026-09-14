@@ -6,10 +6,12 @@ import KnowledgeGraphPreview from '../components/KnowledgeGraphPreview';
 import { useBehaviorContext } from '../contexts/BehaviorContext';
 import { useBehaviorProfile, useFrictionPoints, useWorkflows } from '../hooks/useBehavior';
 import {
+  useGenerateInsights,
   useGeneratePredictions,
   useInsights,
   usePredictiveInsights,
 } from '../hooks/useInsights';
+import { useOnboardingStatus } from '../hooks/useOnboarding';
 
 type InsightsTab = 'historical' | 'predictive';
 
@@ -25,6 +27,8 @@ export default function Insights() {
   const history = useInsights();
   const predictions = usePredictiveInsights();
   const generate = useGeneratePredictions();
+  const generateInsights = useGenerateInsights();
+  const onboarding = useOnboardingStatus();
   const [tab, setTab] = useState<InsightsTab>('historical');
   const { setProfile } = useBehaviorContext();
 
@@ -37,6 +41,17 @@ export default function Insights() {
   return (
     <section aria-labelledby="insights-heading">
       <h1 id="insights-heading">Insights</h1>
+
+      {onboarding.data && !onboarding.data.observation_complete && (
+        <p data-testid="insights-observation-note">
+          Early preview — observation Day{' '}
+          {(onboarding.data.observation_elapsed_days ?? 0) + 1} of{' '}
+          {onboarding.data.observation_days ?? 7}. Workflows, friction, and
+          insights below update as soon as data is collected; only
+          prescriptive recommendations wait for the full period. Progress is
+          saved across restarts.
+        </p>
+      )}
 
       {(profile.isLoading || friction.isLoading || workflows.isLoading) && (
         <p role="status">Loading insights…</p>
@@ -146,6 +161,29 @@ export default function Insights() {
               127.0.0.1:8000?
             </p>
           )}
+          <button
+            type="button"
+            data-testid="generate-insights"
+            disabled={generateInsights.isPending}
+            onClick={() => generateInsights.mutate()}
+          >
+            Generate insights
+          </button>
+          {generateInsights.isPending && (
+            <p data-testid="insights-generate-pending">Generating insights…</p>
+          )}
+          {generateInsights.isError && (
+            <p data-testid="insights-generate-error">
+              Insight generation failed. The local AI may be disabled or a
+              behavior profile may not exist yet.
+            </p>
+          )}
+          {generateInsights.isSuccess && (
+            <p data-testid="insights-generate-result">
+              Generated {generateInsights.data.generated} insight
+              {generateInsights.data.generated === 1 ? '' : 's'}.
+            </p>
+          )}
           {history.data &&
             (history.data.insights.length === 0 ? (
               <p>No historical insights stored yet.</p>
@@ -197,7 +235,10 @@ export default function Insights() {
           )}
           {predictions.data &&
             (predictions.data.insights.length === 0 ? (
-              <p>No predictions yet — run generation after enough observation data.</p>
+              <p>
+                No predictions yet — run generation once a few days of
+                activity have been collected.
+              </p>
             ) : (
               <ul aria-label="Predictive insights" style={{ listStyle: 'none', padding: 0 }}>
                 {predictions.data.insights.map((insight) => (

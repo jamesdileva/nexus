@@ -3,6 +3,12 @@ import { api } from './activity';
 export interface OnboardingStatus {
   onboarding_complete: boolean;
   observation_days_remaining: number;
+  observation_start?: string | null;
+  observation_days?: number;
+  observation_elapsed_days?: number;
+  observation_complete?: boolean;
+  event_count?: number;
+  distinct_active_days?: number;
 }
 
 export async function fetchOnboardingStatus(): Promise<OnboardingStatus> {

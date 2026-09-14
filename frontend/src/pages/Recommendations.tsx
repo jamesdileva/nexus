@@ -6,9 +6,11 @@ import {
 import RecommendationCard from '../components/RecommendationCard';
 import RecommendationDetail from '../components/RecommendationDetail';
 import {
+  useGenerateRecommendations,
   useRecommendation,
   useRecommendations,
 } from '../hooks/useRecommendations';
+import { useOnboardingStatus } from '../hooks/useOnboarding';
 import { useRecommendationContext } from '../contexts/RecommendationContext';
 
 const MIN_CONFIDENCE_OPTIONS = [0, 0.5, 0.8];
@@ -24,6 +26,8 @@ export default function Recommendations() {
     statusFilter === 'all' ? undefined : statusFilter,
   );
   const detail = useRecommendation(selectedId);
+  const onboarding = useOnboardingStatus();
+  const generate = useGenerateRecommendations();
 
   const categories = useMemo(() => {
     const seen = new Set<string>();
@@ -46,6 +50,42 @@ export default function Recommendations() {
   return (
     <section aria-labelledby="recommendations-heading">
       <h1 id="recommendations-heading">Recommendations</h1>
+
+      {onboarding.data && !onboarding.data.observation_complete && (
+        <p data-testid="observation-gate-note">
+          Still observing — Day{' '}
+          {(onboarding.data.observation_elapsed_days ?? 0) + 1} of{' '}
+          {onboarding.data.observation_days ?? 7} (
+          {onboarding.data.observation_days_remaining} days remaining,{' '}
+          {onboarding.data.event_count ?? 0} events so far). Descriptive
+          insights are already visible on the Insights page; prescriptive
+          recommendations unlock automatically, or generate a preview now.
+        </p>
+      )}
+
+      <button
+        type="button"
+        data-testid="generate-recommendations"
+        disabled={generate.isPending}
+        onClick={() => generate.mutate()}
+      >
+        Generate now
+      </button>
+      {generate.isPending && (
+        <p data-testid="generate-pending">Generating recommendations…</p>
+      )}
+      {generate.isError && (
+        <p data-testid="generate-error" role="alert">
+          Recommendation generation failed. Build a behavior profile first
+          (collect activity), then retry.
+        </p>
+      )}
+      {generate.isSuccess && (
+        <p data-testid="generate-result">
+          Generated {generate.data.generated} recommendation
+          {generate.data.generated === 1 ? '' : 's'}.
+        </p>
+      )}
 
       <fieldset>
         <legend>Filters</legend>
@@ -115,8 +155,11 @@ export default function Recommendations() {
       {!selectedId &&
         query.data &&
         (visible.length === 0 ? (
-          <p>No recommendations yet — they appear once the observation
-            period completes.</p>
+          <p>
+            No recommendations yet. If the observation period is still running,
+            check back later — progress is saved across restarts. You can also
+            run Generate now for a preview from current data.
+          </p>
         ) : (
           <>
             {query.data.total_new > 0 && (
