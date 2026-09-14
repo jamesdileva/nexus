@@ -142,6 +142,16 @@ latest CODE-bearing commit — docs-only deltas after it do not invalidate
 custody — so the human GUI pass may target exactly these artifacts regardless
 of later documentation commits.):
 
+SUPERSEDED 2026-09-14 by the observation-gate-fix rebuild @ `dccf601` (table
+below): backend code CHANGED since `d09e679` (`dccf601` — scheduler startup
+catch-up, profile ensure, enriched onboarding status), so the sidecar was
+rebuilt (`95E1D711…`, 20,634,994 B); renderer is the new vite bundle
+`index-CLv81v1L.js` carrying the progressive-disclosure UI + Generate now
+buttons. Shell unchanged (CREATE_NO_WINDOW intact). Direct `nexus.exe` launch
+verified zero-env (health + live API + graceful close, §3.6 rebuild note);
+installer-level CDP ladder not re-run this cycle — the pair below is fresh and
+self-consistent, and the previous ladder evidence stands for the mechanics.
+
 MSI story (decision D#1555, recorded 2026-08-25): v1 ships **per-user**
 installs only — no UAC elevation prompt. Rationale: Nexus is local-first
 single-user by design; the silent-install tier-2 probe path already assumes a
@@ -152,15 +162,18 @@ segment.
 
 | Artifact | SHA256 | Bytes |
 | --- | --- | --- |
-| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `70E81AFC5BEB18A4EFD7BA2D00CC85D44E2360CBD822505723A3003799871DC7` | 23,224,320 |
-| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `C42E7F259E037801E996771C8C3D0AA767FC1FD614A9916CA9E383B060CCD0FF` | 22,365,557 |
+| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `02A567337D1AD549C7C43902BBB2B8B159B55F821154C2F72E83A1AC2E4D3B84` | 23,228,416 |
+| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `B6A0281741B216EE12B62AD1972EC786F6885C07E5A2951A44A223103C0FE622` | 22,368,833 |
+
+(Rebuilt 2026-09-14 @ `dccf601`; supersedes the `70E81AFC…`/`C42E7F25…` pair @
+`30dea29`. Prior pairs archived in git history.)
 
 Sidecar fingerprint (recorded per §3.6 item 4): `target/release/nexus-backend.exe`
-= 20,631,060 bytes, SHA256 `D4D0A50890F4998DE523CD14F87DA8130C6CDC570219AAE88A7871F9DE35B82A`
-— byte/hash-identical to the PyInstaller output `backend/dist/nexus-backend.exe`,
-to the staged `binaries/` copy, to the MSI-embedded copy (`msiexec /a` proof),
-and to the INSTALLED copy from this build's NSIS (supersedes the pre-`d09e679`
-frozen fingerprint
+= 20,634,994 bytes, SHA256 `95E1D711F02A2A7E48641BF3BFDC61A9BACF372119C5701272581C77374ED259`
+— byte/hash-identical across `backend/dist/nexus-backend.exe`, the staged
+`binaries/` copy, `target/release/`, and the MSI-embedded copy (`msiexec /a`
+proof this build). Supersedes `D4D0A50890F4998DE523CD14F87DA8130C6CDC570219AAE88A7871F9DE35B82A`
+(20,631,060 B), which in turn superseded the pre-`d09e679` frozen fingerprint
 `BE5603E19C092C15E671235E57FC662A422455535539FD46B5D5BE67D69B787E`, which in
 turn superseded the pre-`a1d619c`
 `26C289F742A7C16071360A9E9225F6475E44AEDE1D8DBE5B60172591AD42C94F`).
@@ -179,6 +192,24 @@ in-page: `data-theme` light→dark→light, localStorage `nexus-theme`
 persists, tokens flip to the exact `theme.css` dark values; 1846-sample
 console-window surveillance violations=0; force-kill reaped all pids;
 clean silent uninstall).
+**Rebuild 2026-09-14 @ `dccf601` (observation-gate fix):** sidecar rebuilt
+with PyInstaller 6.22.2 (same build-time version as the prior freeze;
+`backend/build_backend_exe.ps1` run with the venv on PATH — bare
+`pyinstaller` is not on a fresh shell's PATH), then `npm run tauri -- build`
+chained tsc+vite (`index-CLv81v1L.js`), `stage-sidecar`, cargo release
+(~1m06s), and both bundles in ONE pass. Custody: new fingerprint
+`95E1D711…` verified byte-identical across `backend/dist` == staged
+`binaries/` == `target/release` == MSI-embedded (`msiexec /a` extract to a
+temp dir, hash-matched, temp dir removed). Direct-`nexus.exe` verification
+(zero env, live user DB untouched at 7,991,296 B): shell launched, native
+`Nexus` window present, tier-(2) parentage
+(`nexus-backend.exe ← nexus.exe` + bootloader child), `/health` healthy on
+first poll with frozen-default `db_path` pointing at the live DB, live API
+smoke (`/settings`, enriched `/onboarding/status` showing 10,943 events /
+28 active days, `/activity/today`), graceful `CloseMainWindow` → 0 leftover
+processes, port 8000 freed. Installer-level CDP ladder NOT re-run (user runs
+`target/release/nexus.exe` directly; mechanics unchanged since the GREEN
+`30dea29` ladder).
 No-GUI proofs at this commit: the exe sits beside `target/release/nexus.exe`
 (autostart resolution tier 2 path). The durable lever for bundling is
 `frontend/src-tauri/tauri.conf.json` (`bundle.externalBin` + the staged

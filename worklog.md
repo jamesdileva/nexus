@@ -3,6 +3,36 @@
 Running record of bug investigations and fixes. Newest entries first.
 (AGENTS.md remains the operating contract; this file is the history.)
 
+## 2026-09-14 — Full rebuild + installers ship the observation-gate fix
+
+Rebuilt everything at HEAD `dccf601` so the shipped artifacts carry the fix:
+- Sidecar rebuilt with PyInstaller 6.22.2 (note: `build_backend_exe.ps1`
+  needs the venv on PATH; bare `pyinstaller` is not on a fresh shell's
+  PATH). New fingerprint `95E1D711…` (20,634,994 B, ≤60MB budget),
+  supersedes `D4D0A508…`.
+- `npm run tauri -- build`: tsc+vite (`index-CLv81v1L.js`), stage-sidecar,
+  cargo release, MSI + NSIS in one pass.
+  - MSI `02A56733…` (23,228,416 B), NSIS `B6A02817…` (22,368,833 B),
+    supersede the `70E81AFC…`/`C42E7F25…` pair @ `30dea29`.
+  - Custody: new sidecar hash verified identical across `backend/dist` ==
+    staged `binaries/` == `target/release` == MSI-embedded (`msiexec /a`
+    extract + hash, temp dir removed).
+- Direct-run sidecar check first (temp port 8127 + temp DB): `/health` 200
+  with new `db_path`, enriched `/onboarding/status` schema, loopback-only
+  bind, port + env overrides honored. (Lesson: `Invoke-WebRequest` without
+  `-UseBasicParsing` fails in this non-interactive shell — the first
+  "unhealthy" reading was a client artifact, server was fine.)
+- `target/release/nexus.exe` verified zero-env against the LIVE user DB
+  (untouched, 7,991,296 B): native `Nexus` window, tier-(2) parentage,
+  `/health` healthy first poll, live API smoke (10,943 events / 28 active
+  days), graceful close with 0 leftovers and port 8000 freed.
+- Live-DB note: onboarding is not completed there (`observation_start` null),
+  so the wall-clock has not started — completing onboarding starts it; all
+  10,943 collected events are preserved and count toward the window.
+- Installer-level CDP ladder not re-run (direct-exe user; mechanics
+  unchanged since the GREEN `30dea29` ladder). Docs: `integration.md` §3.3
+  table + §3.6 record updated.
+
 ## 2026-09-14 — Observation-gate bug: insights/recommendations appeared to reset on reload
 
 ### Reported symptom
