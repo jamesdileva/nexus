@@ -25,6 +25,11 @@ from app.services.analysis.behavior_engine import load_categories
 TOP_APPLICATIONS_LIMIT = 5
 SUMMARY_WINDOW_DAYS = 30
 MS_PER_HOUR = 3_600_000
+# Prompt budget guards: full workflow dumps drown the instruction, and models
+# then ramble in prose instead of returning the required JSON shape.
+SUMMARY_MAX_WORKFLOWS = 8
+SUMMARY_MAX_SEQUENCE_APPS = 6
+SUMMARY_MAX_INSIGHTS = 5
 
 
 class AIDisabledError(RuntimeError):
@@ -48,6 +53,11 @@ class InsightDraft(BaseModel):
     evidence: list[str] = Field(default_factory=list)
 
 
+def _normalize_title(title: str) -> str:
+    """Case- and whitespace-insensitive title key for dedupe checks."""
+    return " ".join(title.strip().lower().split())
+
+
 class AIAnalysisService:
     """Produces and stores insights from the user's behavior profile."""
 
@@ -62,7 +72,12 @@ class AIAnalysisService:
         self.client = client or OllamaClient(self.config)
 
     def generate_insights(self, user_id: str) -> list[Insight]:
-        """Run one analysis pass and persist the resulting insights."""
+        """Run one analysis pass and persist the resulting insights.
+
+        Idempotent like the other generators: drafts whose normalized title
+        is already stored (or repeats within this run) are skipped, so
+        re-running on unchanged data stores nothing new but still succeeds.
+        """
         if not self.config.enabled:
             raise AIDisabledError("AI is disabled in configuration")
         profile = BehaviorRepository(self.session).get_latest_profile(user_id)
@@ -75,18 +90,27 @@ class AIAnalysisService:
             prompt, system_prompt=self._build_system_prompt()
         )
         repository = InsightRepository(self.session)
-        return [
-            repository.create(
-                InsightCreate(
-                    user_id=user_id,
-                    title=draft.title,
-                    description=draft.description,
-                    category=draft.category,
-                    evidence_ref=draft.evidence,
+        known_titles = {
+            _normalize_title(title)
+            for title in repository.existing_titles(user_id)
+        }
+        created: list[Insight] = []
+        for draft in self._dedupe_drafts(self._parse_insights(response)):
+            if _normalize_title(draft.title) in known_titles:
+                continue
+            created.append(
+                repository.create(
+                    InsightCreate(
+                        user_id=user_id,
+                        title=draft.title,
+                        description=draft.description,
+                        category=draft.category,
+                        evidence_ref=draft.evidence,
+                    )
                 )
             )
-            for draft in self._parse_insights(response)
-        ]
+            known_titles.add(_normalize_title(draft.title))
+        return created
 
     @staticmethod
     def build_summary_prompt(summary: dict) -> str:
@@ -94,7 +118,16 @@ class AIAnalysisService:
         return (
             "Analyze the following observed behavior summary (JSON). "
             "Identify productivity insights and software opportunities.\n"
-            f"{json.dumps(summary, sort_keys=True)}"
+            f"{json.dumps(summary, sort_keys=True)}\n"
+            "Respond with ONLY a JSON object (no prose, no markdown fences) "
+            "of the exact form:\n"
+            '{"insights": [{"title": "<short title>", '
+            '"description": "<one or two sentences>", '
+            '"category": "app_idea|automation|workflow_improvement", '
+            '"evidence": ["<friction-signal type or workflow name from the summary>"]}], '
+            '"recommendations": []}\n'
+            f"Return at most {SUMMARY_MAX_INSIGHTS} insights, each grounded in "
+            "the summary above."
         )
 
     @staticmethod
@@ -132,19 +165,28 @@ class AIAnalysisService:
         ]
 
     def _build_behavior_summary(self, profile: BehaviorProfile) -> dict[str, Any]:
-        """Aggregate-only JSON summary of the profile (no raw personal data)."""
-        workflows = []
+        """Aggregate-only JSON summary of the profile (no raw personal data).
+
+        Workflows are capped to the highest-confidence few with truncated
+        sequences so the summary stays a prompt, not a data dump.
+        """
+        patterns: list[WorkflowPattern] = []
         for workflow_id in profile.workflows or []:
             pattern = self.session.get(WorkflowPattern, workflow_id)
             if pattern is not None:
-                workflows.append(
-                    {
-                        "name": pattern.name,
-                        "sequence": list(pattern.sequence or []),
-                        "frequency": pattern.frequency,
-                        "consistency": pattern.consistency,
-                    }
-                )
+                patterns.append(pattern)
+        patterns.sort(key=lambda item: item.confidence, reverse=True)
+        workflows = [
+            {
+                "name": pattern.name,
+                "sequence": list(pattern.sequence or [])[
+                    :SUMMARY_MAX_SEQUENCE_APPS
+                ],
+                "frequency": pattern.frequency,
+                "consistency": pattern.consistency,
+            }
+            for pattern in patterns[:SUMMARY_MAX_WORKFLOWS]
+        ]
         profile_data = profile.profile_data or {}
         confidence = profile_data.get("interest_confidence", {})
         summary = {
@@ -179,6 +221,19 @@ class AIAnalysisService:
             ],
         }
         return summary
+
+    @staticmethod
+    def _dedupe_drafts(drafts: list[InsightDraft]) -> list[InsightDraft]:
+        """Collapse same-title drafts within one run, keeping the first."""
+        seen: set[str] = set()
+        unique: list[InsightDraft] = []
+        for draft in drafts:
+            key = _normalize_title(draft.title)
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(draft)
+        return unique
 
     @staticmethod
     def _parse_insights(response: str) -> list[InsightDraft]:

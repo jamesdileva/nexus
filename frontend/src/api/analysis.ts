@@ -48,6 +48,11 @@ export const api = axios.create({
   timeout: 5000,
 });
 
+// Slow-action budgets (ms): rule/template generation is local but can scan
+// weeks of events; LLM inference takes minutes on CPU.
+export const GENERATE_TIMEOUT_MS = 60_000;
+export const INSIGHTS_TIMEOUT_MS = 600_000;
+
 export async function fetchInsights(): Promise<InsightListData> {
   const { data } = await api.get<InsightListData>('/analysis/insights');
   return data;
@@ -63,12 +68,20 @@ export async function fetchPredictiveInsights(): Promise<InsightListData> {
 export async function generatePredictions(): Promise<GenerateInsightsData> {
   const { data } = await api.post<GenerateInsightsData>(
     '/analysis/generate-predictions',
+    undefined,
+    { timeout: GENERATE_TIMEOUT_MS },
   );
   return data;
 }
 
 export async function generateInsights(): Promise<GenerateInsightsData> {
-  const { data } = await api.post<GenerateInsightsData>('/analysis/generate');
+  const { data } = await api.post<GenerateInsightsData>(
+    '/analysis/generate',
+    undefined,
+    // Local CPU inference takes minutes (measured 60-160s); the shared
+    // 5s default would abort every run client-side while the server works.
+    { timeout: INSIGHTS_TIMEOUT_MS },
+  );
   return data;
 }
 

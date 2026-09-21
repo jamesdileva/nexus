@@ -187,6 +187,31 @@ class TestProfileEndpoints:
             assert point["recommendation_hint"] == RECOMMENDATION_HINTS[point["type"]]
 
 
+class TestProfileBuildEndpoint:
+    def test_build_requires_onboarding(self, client) -> None:
+        response = client.post("/api/v1/profile/build")
+        assert response.status_code == 404
+
+    def test_build_creates_profile_from_evidence(self, onboarded_client) -> None:
+        _post_events(onboarded_client)
+        _post_events(onboarded_client, application="chrome.exe", duration_ms=30000)
+        response = onboarded_client.post("/api/v1/profile/build")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["friction_score"] == 0.0
+        assert body["generated_at"] is not None
+
+        profile = onboarded_client.get("/api/v1/profile").json()
+        assert profile["generated_at"] == body["generated_at"]
+
+    def test_build_is_idempotent(self, onboarded_client) -> None:
+        _post_events(onboarded_client)
+        first = onboarded_client.post("/api/v1/profile/build")
+        second = onboarded_client.post("/api/v1/profile/build")
+        assert first.status_code == 200
+        assert second.status_code == 200
+
+
 class TestRecommendationEndpoints:
     def _create_recommendation(self, engine, title="Auto-tidy downloads") -> str:
         with Session(engine) as session:

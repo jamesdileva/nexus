@@ -14,12 +14,15 @@ export interface AppSettings {
   permissions: Record<string, boolean>;
   observation_days: number;
   ai_enabled: boolean;
+  /** Present on current backends; optional so older fixtures stay valid. */
+  ai_model?: string;
 }
 
 export interface SettingsUpdate {
   permissions?: Record<string, boolean>;
   observation_days?: number;
   ai_enabled?: boolean;
+  ai_model?: string;
 }
 
 export function permissionLabel(permission: PermissionKey): string {

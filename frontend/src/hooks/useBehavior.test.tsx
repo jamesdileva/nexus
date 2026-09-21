@@ -1,12 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  buildBehaviorProfile,
   fetchBehaviorProfile,
   fetchFrictionPoints,
   fetchWorkflows,
 } from '../api/behavior';
-import { useBehaviorProfile, useFrictionPoints, useWorkflows } from './useBehavior';
+import {
+  useBehaviorProfile,
+  useBuildBehaviorProfile,
+  useFrictionPoints,
+  useWorkflows,
+} from './useBehavior';
 
 vi.mock('../api/behavior', async () => {
   const actual =
@@ -16,12 +22,14 @@ vi.mock('../api/behavior', async () => {
     fetchBehaviorProfile: vi.fn(),
     fetchWorkflows: vi.fn(),
     fetchFrictionPoints: vi.fn(),
+    buildBehaviorProfile: vi.fn(),
   };
 });
 
 const mockProfile = vi.mocked(fetchBehaviorProfile);
 const mockWorkflows = vi.mocked(fetchWorkflows);
 const mockFriction = vi.mocked(fetchFrictionPoints);
+const mockBuild = vi.mocked(buildBehaviorProfile);
 
 function createWrapper() {
   const client = new QueryClient({
@@ -36,6 +44,7 @@ beforeEach(() => {
   mockProfile.mockReset();
   mockWorkflows.mockReset();
   mockFriction.mockReset();
+  mockBuild.mockReset();
 });
 
 describe('useBehavior hooks', () => {
@@ -79,5 +88,23 @@ describe('useBehavior hooks', () => {
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.friction_points[0].type).toBe('repeated_actions');
+  });
+
+  it('useBuildBehaviorProfile posts once and refreshes behavior queries', async () => {
+    mockBuild.mockResolvedValue({
+      interests: [],
+      workflows: [],
+      pain_points: [],
+      friction_score: 0,
+      generated_at: '2026-09-15T00:00:00Z',
+    });
+    const { result } = renderHook(() => useBuildBehaviorProfile(), {
+      wrapper: createWrapper(),
+    });
+    act(() => {
+      result.current.mutate();
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockBuild).toHaveBeenCalledTimes(1);
   });
 });

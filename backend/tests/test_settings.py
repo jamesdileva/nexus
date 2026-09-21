@@ -38,7 +38,8 @@ class TestSettingsEndpoints:
         assert response.json() == {
             "permissions": {},
             "observation_days": 14,
-            "ai_enabled": True,
+            "ai_enabled": False,
+            "ai_model": "qwen2.5:7b-instruct",
         }
 
     def test_put_persists_across_calls(self, client) -> None:
@@ -47,14 +48,16 @@ class TestSettingsEndpoints:
             json={
                 "permissions": {"applications": True, "browser": False},
                 "observation_days": 30,
-                "ai_enabled": False,
+                "ai_enabled": True,
+                "ai_model": "qwen2.5:7b-instruct",
             },
         )
         assert response.status_code == 200
         assert response.json() == {
             "permissions": {"applications": True, "browser": False},
             "observation_days": 30,
-            "ai_enabled": False,
+            "ai_enabled": True,
+            "ai_model": "qwen2.5:7b-instruct",
         }
 
         refetched = client.get("/api/v1/settings")
@@ -66,12 +69,25 @@ class TestSettingsEndpoints:
             json={"permissions": {"files": True}, "observation_days": 7},
         )
 
-        response = client.put("/api/v1/settings", json={"ai_enabled": False})
+        response = client.put("/api/v1/settings", json={"ai_enabled": True})
         assert response.status_code == 200
         body = response.json()
         assert body["permissions"] == {"files": True}
         assert body["observation_days"] == 7
-        assert body["ai_enabled"] is False
+        assert body["ai_enabled"] is True
+        assert body["ai_model"] == "qwen2.5:7b-instruct"
+
+    def test_put_rejects_blank_and_oversized_model_names(self, client) -> None:
+        assert (
+            client.put("/api/v1/settings", json={"ai_model": ""}).status_code
+            == 422
+        )
+        assert (
+            client.put(
+                "/api/v1/settings", json={"ai_model": "x" * 101}
+            ).status_code
+            == 422
+        )
 
     def test_put_rejects_unknown_permission_key(self, client) -> None:
         response = client.put(
@@ -183,7 +199,7 @@ class TestLegacySchemaMigration:
         db_connection.init_db(legacy_engine)
 
         columns = {c["name"] for c in inspect(legacy_engine).get_columns("users")}
-        assert {"permissions", "observation_days", "ai_enabled"} <= columns
+        assert {"permissions", "observation_days", "ai_enabled", "ai_model"} <= columns
 
         with Session(legacy_engine) as session:
             legacy_row = session.get(User, "legacy")
@@ -191,5 +207,6 @@ class TestLegacySchemaMigration:
             assert legacy_row.permissions in (None, {}, "{}")
             assert legacy_row.observation_days == 14
             assert legacy_row.ai_enabled is True
+            assert legacy_row.ai_model == "qwen2.5:7b-instruct"
 
         legacy_engine.dispose()

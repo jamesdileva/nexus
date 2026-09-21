@@ -8,8 +8,10 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlmodel import Session
 
-from app.core.ai_config import AIConfig, load_ai_config
+from app.core.ai_config import AIConfig, load_ai_config, load_effective_ai_config
+from app.db.connection import get_session
 from app.main import app
 from app.services.ai.ollama_client import (
     DEFAULT_SYSTEM_PROMPT,
@@ -37,7 +39,7 @@ class TestAIConfig:
         config = AIConfig()
         assert config.enabled is False
         assert config.endpoint == "http://127.0.0.1:11434"
-        assert config.model == "llama3"
+        assert config.model == "qwen2.5:7b-instruct"
         assert config.max_tokens == 2048
         assert config.temperature == 0.3
 
@@ -122,13 +124,13 @@ class TestOllamaClient:
         assert result == "Insight: heavy IDE usage detected."
         assert captured["method"] == "POST"
         assert captured["path"] == "/api/generate"
-        assert captured["payload"]["model"] == "llama3"
+        assert captured["payload"]["model"] == "qwen2.5:7b-instruct"
         assert captured["payload"]["system"] == DEFAULT_SYSTEM_PROMPT
         assert captured["payload"]["stream"] is False
 
         entry = json.loads(audit_path.read_text(encoding="utf-8").splitlines()[-1])
         assert entry["event"] == "generate"
-        assert entry["model"] == "llama3"
+        assert entry["model"] == "qwen2.5:7b-instruct"
         assert entry["prompt_chars"] > 0
         assert "Summarize" not in json.dumps(entry)
 
@@ -159,22 +161,69 @@ class TestSystemPrompt:
 
 
 class TestAnalysisAPI:
-    def setup_method(self) -> None:
-        self.client = TestClient(app)
+    @pytest.fixture(name="api_client")
+    def fixture_api_client(self, engine):
+        """TestClient wired to the in-memory engine via dependency override."""
+
+        def _override_session():
+            with Session(engine) as session:
+                yield session
+
+        app.dependency_overrides[get_session] = _override_session
+        client = TestClient(app)
+        yield client
+        app.dependency_overrides.clear()
 
     def test_ai_status_disabled_by_default(
-        self, monkeypatch: pytest.MonkeyPatch
+        self, api_client, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         for var in ("NEXUS_AI_ENABLED", "NEXUS_AI_ENDPOINT", "NEXUS_AI_MODEL"):
             monkeypatch.delenv(var, raising=False)
-        response = self.client.get("/api/v1/analysis/ai-status")
+        response = api_client.get("/api/v1/analysis/ai-status")
         assert response.status_code == 200
         body = response.json()
         assert body["enabled"] is False
         assert body["available"] is False
 
+    def test_ai_status_honors_settings_row_without_env(
+        self, api_client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        for var in ("NEXUS_AI_ENABLED", "NEXUS_AI_ENDPOINT", "NEXUS_AI_MODEL"):
+            monkeypatch.delenv(var, raising=False)
+        updated = api_client.put(
+            "/api/v1/settings",
+            json={"ai_enabled": True, "ai_model": "qwen2.5:7b-instruct"},
+        )
+        assert updated.status_code == 200
+        body = api_client.get("/api/v1/analysis/ai-status").json()
+        assert body["enabled"] is True
+        assert body["model"] == "qwen2.5:7b-instruct"
+
+    def test_ai_status_env_overrides_settings_row(
+        self, api_client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        api_client.put(
+            "/api/v1/settings",
+            json={"ai_enabled": True, "ai_model": "qwen2.5:7b-instruct"},
+        )
+        monkeypatch.setenv("NEXUS_AI_ENABLED", "false")
+        monkeypatch.setenv("NEXUS_AI_MODEL", "llama3.1:8b")
+        body = api_client.get("/api/v1/analysis/ai-status").json()
+        assert body["enabled"] is False
+        assert body["model"] == "llama3.1:8b"
+
+    def test_effective_config_falls_back_without_user(
+        self, engine, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        for var in ("NEXUS_AI_ENABLED", "NEXUS_AI_MODEL"):
+            monkeypatch.delenv(var, raising=False)
+        with Session(engine) as session:
+            config = load_effective_ai_config(session)
+        assert config.enabled is False
+        assert config.model == "qwen2.5:7b-instruct"
+
     def test_ai_status_reports_unreachable_when_enabled_but_down(
-        self, ai_config: AIConfig, monkeypatch: pytest.MonkeyPatch
+        self, api_client, ai_config: AIConfig, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("NEXUS_AI_ENABLED", "true")
 
@@ -182,14 +231,14 @@ class TestAnalysisAPI:
             raise urllib.error.URLError("down")
 
         _patch_request(monkeypatch, raise_url_error)
-        response = self.client.get("/api/v1/analysis/ai-status")
+        response = api_client.get("/api/v1/analysis/ai-status")
         assert response.status_code == 200
         body = response.json()
         assert body["enabled"] is True
         assert body["available"] is False
 
     def test_ai_test_returns_completion(
-        self, ai_config: AIConfig, monkeypatch: pytest.MonkeyPatch
+        self, api_client, ai_config: AIConfig, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("NEXUS_AI_ENABLED", "true")
         responses = iter(
@@ -199,17 +248,19 @@ class TestAnalysisAPI:
             ]
         )
         _patch_request(monkeypatch, lambda m, p, payload: next(responses))
-        response = self.client.post(
+        response = api_client.post(
             "/api/v1/analysis/test", json={"prompt": "ping"}
         )
         assert response.status_code == 200
         body = response.json()
         assert body["response"] == "ok"
-        assert body["model"] == "llama3"
+        assert body["model"] == "qwen2.5:7b-instruct"
 
-    def test_ai_test_503_when_disabled(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_ai_test_503_when_disabled(
+        self, api_client, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.delenv("NEXUS_AI_ENABLED", raising=False)
-        response = self.client.post(
+        response = api_client.post(
             "/api/v1/analysis/test", json={"prompt": "ping"}
         )
         assert response.status_code == 503

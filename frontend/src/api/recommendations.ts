@@ -96,6 +96,8 @@ export interface GenerateRecommendationsData {
 export async function generateRecommendations(): Promise<GenerateRecommendationsData> {
   const { data } = await api.post<GenerateRecommendationsData>(
     '/recommendations/generate',
+    undefined,
+    { timeout: 60_000 },
   );
   return data;
 }

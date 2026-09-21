@@ -1,14 +1,7 @@
-import { useQuery } from '@tanstack/react-query';
-import { fetchAiStatus, type AiStatusData } from '../api/ai';
-
-const REFRESH_INTERVAL_MS = 60_000;
+import { useAiStatus } from '../hooks/useAi';
 
 export default function AIStatusIndicator() {
-  const status = useQuery<AiStatusData, Error>({
-    queryKey: ['ai', 'status'],
-    queryFn: fetchAiStatus,
-    refetchInterval: REFRESH_INTERVAL_MS,
-  });
+  const status = useAiStatus();
 
   if (status.isLoading) {
     return <p role="status">Checking AI status…</p>;

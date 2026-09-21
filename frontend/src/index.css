@@ -25,6 +25,22 @@ nav {
   margin-bottom: 16px;
 }
 
+/* Nav links: visited pages keep the same color (no default purple), and
+   the active route is underlined so the current page is identifiable. */
+nav a {
+  color: var(--nexus-fg);
+}
+
+nav a:visited {
+  color: var(--nexus-fg);
+}
+
+nav a[aria-current='page'] {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
 h1 {
   margin: 0 0 8px;
 }

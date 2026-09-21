@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Dashboard from './Dashboard';
 import { fetchTodaySummary, type TodaySummary } from '../api/activity';
@@ -97,6 +97,7 @@ function renderWithProviders(ui: React.ReactElement) {
 }
 
 beforeEach(() => {
+  window.localStorage.clear();
   mockFetch.mockReset();
   mockReportFetch.mockReset();
   mockReportFetch.mockResolvedValue(emptyReport);
@@ -158,7 +159,7 @@ describe('Dashboard', () => {
     mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
     renderWithProviders(<Dashboard />);
     expect(
-      await screen.findByText('Recommendation preview'),
+      await screen.findByText(/Recommendation preview/),
     ).toBeInTheDocument();
     expect(
       await screen.findByText(/no recommendations yet/i),
@@ -381,9 +382,19 @@ describe('Dashboard', () => {
     mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
     renderWithProviders(<Dashboard />);
 
-    await screen.findByText('Recommendation preview');
+    await screen.findByText(/Recommendation preview/);
     await waitFor(() =>
       expect(mockRecommendations).toHaveBeenCalledWith('new', 3),
     );
+  });
+
+  it('collapses and expands dashboard sections', async () => {
+    mockFetch.mockResolvedValue({ total_duration_ms: 0, top_apps: [] });
+    renderWithProviders(<Dashboard />);
+
+    const toggle = await screen.findByTestId('section-toggle-friction');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 });

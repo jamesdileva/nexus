@@ -50,7 +50,9 @@ class OpportunityEngineService:
         history = self._feedback_history(user_id)
         weights = self.learner.adjust_user_preferences(user_id)
         drafts = self._render_drafts(profile)
-        ranked = self._rank_recommendations(drafts, profile, history, weights)
+        ranked = self._dedupe_drafts(
+            self._rank_recommendations(drafts, profile, history, weights)
+        )
         repository = RecommendationRepository(self.session)
         return [
             repository.create(
@@ -76,6 +78,26 @@ class OpportunityEngineService:
                 continue
             drafts.append(self.engine.render_template(template, signal, profile))
         return drafts
+
+    @staticmethod
+    def _dedupe_drafts(
+        drafts: list[RenderedRecommendation],
+    ) -> list[RenderedRecommendation]:
+        """Collapse same-title drafts within one pass, keeping first order.
+
+        Several friction signals routinely render the identical title (e.g.
+        eleven manual-process signals → eleven Startup Automators); without
+        this, one pass persists eleven indistinguishable rows.
+        """
+        seen: set[str] = set()
+        unique: list[RenderedRecommendation] = []
+        for draft in drafts:
+            key = " ".join(draft.title.strip().lower().split())
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append(draft)
+        return unique
 
     def _rank_recommendations(
         self,

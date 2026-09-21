@@ -83,4 +83,20 @@ describe('InsightCard', () => {
       screen.queryByTestId('insight-predictive-ins-1'),
     ).not.toBeInTheDocument();
   });
+
+  it('marks insights created within 24h with a New badge', () => {
+    render(
+      <InsightCard
+        insight={{ ...insight, created_at: new Date().toISOString() }}
+      />,
+    );
+    expect(screen.getByTestId('insight-fresh-ins-1')).toHaveTextContent(
+      'New',
+    );
+  });
+
+  it('omits the New badge for older insights', () => {
+    render(<InsightCard insight={insight} />);
+    expect(screen.queryByTestId('insight-fresh-ins-1')).not.toBeInTheDocument();
+  });
 });

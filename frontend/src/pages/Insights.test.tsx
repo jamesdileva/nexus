@@ -9,6 +9,9 @@ import {
   generatePredictions,
   type InsightData,
 } from '../api/analysis';
+import { buildBehaviorProfile } from '../api/behavior';
+import { fetchAiStatus } from '../api/ai';
+import { fetchOnboardingStatus } from '../api/onboarding';
 import { fetchBehaviorProfile, fetchFrictionPoints, fetchWorkflows } from '../api/behavior';
 import { BehaviorProvider } from '../contexts/BehaviorContext';
 import Insights from './Insights';
@@ -21,6 +24,7 @@ vi.mock('../api/behavior', async () => {
     fetchBehaviorProfile: vi.fn(),
     fetchFrictionPoints: vi.fn(),
     fetchWorkflows: vi.fn(),
+    buildBehaviorProfile: vi.fn(),
   };
 });
 
@@ -39,6 +43,21 @@ vi.mock('../api/analysis', async () => {
   };
 });
 
+vi.mock('../api/ai', async () => {
+  const actual = await vi.importActual<typeof import('../api/ai')>(
+    '../api/ai',
+  );
+  return { ...actual, fetchAiStatus: vi.fn() };
+});
+
+vi.mock('../api/onboarding', async () => {
+  const actual =
+    await vi.importActual<typeof import('../api/onboarding')>(
+      '../api/onboarding',
+    );
+  return { ...actual, fetchOnboardingStatus: vi.fn() };
+});
+
 const mockProfile = vi.mocked(fetchBehaviorProfile);
 const mockFriction = vi.mocked(fetchFrictionPoints);
 const mockWorkflows = vi.mocked(fetchWorkflows);
@@ -46,6 +65,9 @@ const mockHistory = vi.mocked(fetchInsights);
 const mockPredictive = vi.mocked(fetchPredictiveInsights);
 const mockGenerate = vi.mocked(generatePredictions);
 const mockGenerateInsights = vi.mocked(generateInsights);
+const mockBuildProfile = vi.mocked(buildBehaviorProfile);
+const mockAiStatus = vi.mocked(fetchAiStatus);
+const mockOnboardingStatus = vi.mocked(fetchOnboardingStatus);
 const mockGraph = vi.mocked(fetchKnowledgeGraph);
 
 const historicalInsight: InsightData = {
@@ -71,6 +93,7 @@ function createWrapper() {
 }
 
 beforeEach(() => {
+  window.localStorage.clear();
   mockProfile.mockReset();
   mockFriction.mockReset();
   mockWorkflows.mockReset();
@@ -78,6 +101,21 @@ beforeEach(() => {
   mockPredictive.mockReset();
   mockGenerate.mockReset();
   mockGenerateInsights.mockReset();
+  mockBuildProfile.mockReset();
+  mockAiStatus.mockReset();
+  mockAiStatus.mockResolvedValue({
+    enabled: false,
+    available: false,
+    endpoint: 'http://127.0.0.1:11434',
+    model: 'llama3',
+    models: [],
+  });
+  mockOnboardingStatus.mockReset();
+  mockOnboardingStatus.mockResolvedValue({
+    onboarding_complete: true,
+    observation_days_remaining: 0,
+    observation_complete: true,
+  });
   mockGraph.mockReset();
   mockWorkflows.mockResolvedValue({ workflows: [] });
   mockHistory.mockResolvedValue({ insights: [], total: 0 });
@@ -94,7 +132,10 @@ describe('Insights', () => {
     mockProfile.mockReturnValue(new Promise(() => {}));
     mockFriction.mockReturnValue(new Promise(() => {}));
     render(<Insights />, { wrapper: createWrapper() });
-    expect(screen.getByRole('status')).toHaveTextContent(/loading insights/i);
+    const statuses = screen.getAllByRole('status');
+    expect(
+      statuses.some((el) => /loading insights/i.test(el.textContent ?? '')),
+    ).toBe(true);
   });
 
   it('shows an error state when the backend is unreachable', async () => {
@@ -122,7 +163,7 @@ describe('Insights', () => {
     );
   });
 
-  it('renders interests as tags and friction points with severity badges', async () => {
+  it('renders interests as tags and grouped friction points', async () => {
     mockProfile.mockResolvedValue({
       interests: ['Development', 'Finance'],
       workflows: [],
@@ -149,6 +190,11 @@ describe('Insights', () => {
     expect(screen.getByText('Development')).toBeInTheDocument();
     expect(screen.getByText('Finance')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Interests' })).toBeInTheDocument();
+    expect(screen.getByTestId('section-toggle-friction-excessive_switching'))
+      .toHaveTextContent(/Excessive switching ×1 · high/);
+    fireEvent.click(
+      screen.getByTestId('section-toggle-friction-excessive_switching'),
+    );
     expect(screen.getByTestId('friction-excessive_switching')).toBeInTheDocument();
     expect(screen.getByText('high')).toBeInTheDocument();
   });
@@ -236,22 +282,20 @@ describe('Insights', () => {
     );
   });
 
-  it('defaults to the historical tab with an empty state', async () => {
+  it('shows the AI insights section with an empty state', async () => {
     render(<Insights />, { wrapper: createWrapper() });
     await waitFor(() =>
       expect(
-        screen.getByText('No historical insights stored yet.'),
+        screen.getByText('No AI insights stored yet — run Generate insights above.'),
       ).toBeInTheDocument(),
     );
-    expect(screen.getByTestId('panel-historical')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Historical insights' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-    expect(screen.queryByTestId('panel-predictive')).not.toBeInTheDocument();
+    expect(screen.getByTestId('section-toggle-ai-insights')).toBeInTheDocument();
+    expect(
+      screen.getByTestId('section-toggle-predictive-insights'),
+    ).toBeInTheDocument();
   });
 
-  it('lists stored insights as cards in the historical tab', async () => {
+  it('lists stored insights as cards in the AI insights section', async () => {
     mockHistory.mockResolvedValue({
       insights: [historicalInsight],
       total: 1,
@@ -261,20 +305,7 @@ describe('Insights', () => {
       expect(screen.getByTestId('insight-ins-1')).toBeInTheDocument(),
     );
     expect(screen.getByText('Fragmented mornings')).toBeInTheDocument();
-    expect(screen.getByRole('list', { name: 'Historical insights' })).toBeInTheDocument();
-  });
-
-  it('switches to the predictive tab on click', async () => {
-    render(<Insights />, { wrapper: createWrapper() });
-    fireEvent.click(screen.getByRole('tab', { name: 'Predictive insights' }));
-    await waitFor(() =>
-      expect(screen.getByTestId('panel-predictive')).toBeInTheDocument(),
-    );
-    expect(screen.queryByTestId('panel-historical')).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('tab', { name: 'Predictive insights' }),
-    ).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByTestId('generate-predictions')).toBeEnabled();
+    expect(screen.getByRole('list', { name: 'AI insights' })).toBeInTheDocument();
   });
 
   it('renders predictive insights with confidence and Predicted badges', async () => {
@@ -291,7 +322,6 @@ describe('Insights', () => {
       total: 1,
     });
     render(<Insights />, { wrapper: createWrapper() });
-    fireEvent.click(screen.getByRole('tab', { name: 'Predictive insights' }));
     await waitFor(() =>
       expect(screen.getByTestId('insight-pred-1')).toBeInTheDocument(),
     );
@@ -304,11 +334,10 @@ describe('Insights', () => {
   it('triggers one prediction generation pass per click and shows the result', async () => {
     mockGenerate.mockResolvedValue({ generated: 2, insights: [] });
     render(<Insights />, { wrapper: createWrapper() });
-    fireEvent.click(screen.getByRole('tab', { name: 'Predictive insights' }));
     fireEvent.click(screen.getByTestId('generate-predictions'));
     await waitFor(() =>
       expect(screen.getByTestId('generate-result')).toHaveTextContent(
-        'Generated 2 predictions.',
+        /Generated 2 predictions/,
       ),
     );
     expect(mockGenerate).toHaveBeenCalledTimes(1);
@@ -326,7 +355,6 @@ describe('Insights', () => {
   it('shows an error state when predictions fail to load', async () => {
     mockPredictive.mockRejectedValue(new Error('connection refused'));
     render(<Insights />, { wrapper: createWrapper() });
-    fireEvent.click(screen.getByRole('tab', { name: 'Predictive insights' }));
     await waitFor(() =>
       expect(screen.getByTestId('predictions-error')).toBeInTheDocument(),
     );
@@ -350,15 +378,103 @@ describe('Insights', () => {
     );
   });
 
-  it('triggers one insight generation pass from the historical tab', async () => {
+  it('triggers one insight generation pass and names its section', async () => {
     mockGenerateInsights.mockResolvedValue({ generated: 1, insights: [] });
     render(<Insights />, { wrapper: createWrapper() });
     fireEvent.click(screen.getByTestId('generate-insights'));
     await waitFor(() =>
       expect(screen.getByTestId('insights-generate-result')).toHaveTextContent(
-        'Generated 1 insight.',
+        /Generated 1 insight.*AI insights below/,
       ),
     );
     expect(mockGenerateInsights).toHaveBeenCalledTimes(1);
   });
+
+  it('strictly splits kinds between the two sections', async () => {
+    const predictiveOnly = {
+      ...historicalInsight,
+      id: 'pred-9',
+      title: 'Morning launcher idea',
+      predictive: true,
+    };
+    mockHistory.mockResolvedValue({
+      insights: [historicalInsight, predictiveOnly],
+      total: 2,
+    });
+    mockPredictive.mockResolvedValue({
+      insights: [predictiveOnly],
+      total: 1,
+    });
+    render(<Insights />, { wrapper: createWrapper() });
+    await waitFor(() =>
+      expect(screen.getByTestId('insight-ins-1')).toBeInTheDocument(),
+    );
+    // Predictive rows never leak into the AI section and vice versa.
+    expect(
+      screen.getByRole('list', { name: 'AI insights' }).textContent,
+    ).not.toContain('Morning launcher idea');
+    expect(screen.getByTestId('insight-pred-9')).toBeInTheDocument();
+    expect(
+      screen.getByRole('list', { name: 'Predictive insights' }).textContent,
+    ).not.toContain('Fragmented mornings');
+  });
+
+  it('reports zero-new runs instead of silence', async () => {
+    mockGenerateInsights.mockResolvedValue({ generated: 0, insights: [] });
+    mockGenerate.mockResolvedValue({ generated: 0, insights: [] });
+    render(<Insights />, { wrapper: createWrapper() });
+    fireEvent.click(screen.getByTestId('generate-insights'));
+    await waitFor(() =>
+      expect(screen.getByTestId('insights-generate-result')).toHaveTextContent(
+        /already stored/,
+      ),
+    );
+    fireEvent.click(screen.getByTestId('generate-predictions'));
+    await waitFor(() =>
+      expect(screen.getByTestId('generate-result')).toHaveTextContent(
+        /no strong daily patterns/i,
+      ),
+    );
+  });
+
+  it('builds the behavior profile from the Build/refresh profile button', async () => {
+    mockBuildProfile.mockResolvedValue({
+      interests: [],
+      workflows: [],
+      pain_points: [],
+      friction_score: 0,
+      generated_at: '2026-09-15T00:00:00Z',
+    });
+    render(<Insights />, { wrapper: createWrapper() });
+    fireEvent.click(screen.getByTestId('build-profile'));
+    await waitFor(() =>
+      expect(screen.getByTestId('build-result')).toBeInTheDocument(),
+    );
+    expect(mockBuildProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it('explains timeouts with a wait-and-retry message', async () => {
+    mockGenerateInsights.mockRejectedValue({ code: 'ECONNABORTED' });
+    render(<Insights />, { wrapper: createWrapper() });
+    fireEvent.click(screen.getByTestId('generate-insights'));
+    await waitFor(() =>
+      expect(screen.getByTestId('insights-generate-error')).toHaveTextContent(
+        /several minutes on CPU/,
+      ),
+    );
+  });
+
+  it('names the active-day count in the predictive empty state', async () => {
+    mockOnboardingStatus.mockResolvedValue({
+      onboarding_complete: true,
+      observation_days_remaining: 5,
+      observation_complete: false,
+      distinct_active_days: 28,
+    });
+    render(<Insights />, { wrapper: createWrapper() });
+    await waitFor(() =>
+      expect(screen.getByText(/28 active days/)).toBeInTheDocument(),
+    );
+  });
 });
+

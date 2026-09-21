@@ -10,6 +10,7 @@ import {
 import { useTopDomains } from '../hooks/useBrowser';
 import { useRecommendations } from '../hooks/useRecommendations';
 import BrowserSummary from '../components/BrowserSummary';
+import CollapsibleSection from '../components/CollapsibleSection';
 import DailyReportCard from '../components/DailyReportCard';
 import FrictionDashboard from '../components/FrictionDashboard';
 import FrictionHeatmap from '../components/FrictionHeatmap';
@@ -45,7 +46,7 @@ export default function Dashboard() {
 
       <ObservationProgress />
 
-      <h2>Time usage</h2>
+      <CollapsibleSection title="Time usage" sectionId="time-usage">
       <p data-testid="today-boundary-note">
         Day boundary is UTC midnight; the counter resets daily while history is
         kept.
@@ -77,15 +78,17 @@ export default function Dashboard() {
           )}
         </>
       )}
+      </CollapsibleSection>
 
-      <h2>Workflows</h2>
+      <CollapsibleSection title="Workflows" sectionId="workflows">
       {workflows.isLoading && <p role="status">Loading workflows…</p>}
       {workflows.isError && <p role="alert">Could not load workflows.</p>}
       {workflows.data && !workflows.isError && (
         <WorkflowSummary workflows={workflows.data.workflows} />
       )}
+      </CollapsibleSection>
 
-      <h2>Daily report</h2>
+      <CollapsibleSection title="Daily report" sectionId="daily-report">
       {report.isLoading && <p role="status">Loading daily report…</p>}
       {report.isError && <p role="alert">Could not load the daily report.</p>}
       {report.data && report.data.total_duration_ms > 0 && (
@@ -94,8 +97,9 @@ export default function Dashboard() {
       {report.data && report.data.total_duration_ms === 0 && (
         <p>No activity recorded yet today.</p>
       )}
+      </CollapsibleSection>
 
-      <h2>Friction</h2>
+      <CollapsibleSection title="Friction" sectionId="friction">
       {(profile.isLoading || friction.isLoading) && (
         <p role="status">Loading friction data…</p>
       )}
@@ -111,15 +115,20 @@ export default function Dashboard() {
           <FrictionHeatmap points={friction.data.friction_points} />
         </>
       )}
+      </CollapsibleSection>
 
-      <h2>Browser activity</h2>
+      <CollapsibleSection title="Browser activity" sectionId="browser-activity">
       {browserDomains.isLoading && <p role="status">Loading browser data…</p>}
       {browserDomains.isError && <p role="alert">Could not load browser data.</p>}
       {browserDomains.data && !browserDomains.isError && (
         <BrowserSummary domains={browserDomains.data.domains} />
       )}
+      </CollapsibleSection>
 
-      <h2>Recommendation preview</h2>
+      <CollapsibleSection
+        title="Recommendation preview"
+        sectionId="recommendation-preview"
+      >
       {recommendations.isLoading && (
         <p role="status">Loading recommendations…</p>
       )}
@@ -132,6 +141,7 @@ export default function Dashboard() {
           totalNew={recommendations.data.total_new}
         />
       )}
+      </CollapsibleSection>
 
       <p>
         <Link to="/settings">Settings</Link>

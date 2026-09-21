@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from app.api.v1.onboarding import ensure_default_user
+from app.core.ai_config import DEFAULT_MODEL
 from app.db.connection import get_session
 from app.db.models import User
 
@@ -22,6 +23,7 @@ router = APIRouter(prefix="/settings", tags=["settings"])
 PERMISSION_KEYS = ("applications", "browser", "files")
 MIN_OBSERVATION_DAYS = 7
 MAX_OBSERVATION_DAYS = 30
+MAX_MODEL_NAME_LENGTH = 100
 
 
 def _utcnow() -> datetime:
@@ -34,6 +36,7 @@ class SettingsData(BaseModel):
     permissions: dict[str, bool]
     observation_days: int
     ai_enabled: bool
+    ai_model: str
 
 
 class SettingsUpdate(BaseModel):
@@ -46,6 +49,7 @@ class SettingsUpdate(BaseModel):
         le=MAX_OBSERVATION_DAYS,
     )
     ai_enabled: Optional[bool] = None
+    ai_model: Optional[str] = Field(default=None, min_length=1, max_length=100)
 
 
 def _clamp_observation_days(value: Optional[int]) -> int:
@@ -59,7 +63,8 @@ def _user_settings(user: User) -> SettingsData:
     return SettingsData(
         permissions=dict(user.permissions or {}),
         observation_days=_clamp_observation_days(user.observation_days),
-        ai_enabled=user.ai_enabled,
+        ai_enabled=bool(user.ai_enabled),
+        ai_model=user.ai_model or DEFAULT_MODEL,
     )
 
 
@@ -92,6 +97,8 @@ def update_settings(
         user.observation_days = update.observation_days
     if update.ai_enabled is not None:
         user.ai_enabled = update.ai_enabled
+    if update.ai_model is not None:
+        user.ai_model = update.ai_model.strip() or DEFAULT_MODEL
     user.updated_at = _utcnow()
     session.add(user)
     session.commit()

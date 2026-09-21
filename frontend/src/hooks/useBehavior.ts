@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  buildBehaviorProfile,
   fetchBehaviorProfile,
   fetchFrictionPoints,
   fetchWorkflows,
@@ -31,5 +32,15 @@ export function useFrictionPoints() {
     queryKey: ['behavior', 'friction'],
     queryFn: fetchFrictionPoints,
     refetchInterval: REFRESH_INTERVAL_MS,
+  });
+}
+
+export function useBuildBehaviorProfile() {
+  const queryClient = useQueryClient();
+  return useMutation<BehaviorProfileData, Error>({
+    mutationFn: buildBehaviorProfile,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['behavior'] });
+    },
   });
 }

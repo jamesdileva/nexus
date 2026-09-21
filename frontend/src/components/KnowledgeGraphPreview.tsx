@@ -1,4 +1,5 @@
 import { useKnowledgeGraph } from '../hooks/useInsights';
+import type { GraphNodeData } from '../api/analysis';
 
 const NODE_COLORS: Record<string, string> = {
   app: '#2563eb',
@@ -6,12 +7,34 @@ const NODE_COLORS: Record<string, string> = {
   friction: '#dc2626',
 };
 
-const WIDTH = 400;
-const HEIGHT = 300;
+const WIDTH = 480;
+const HEIGHT = 340;
 const CX = WIDTH / 2;
 const CY = HEIGHT / 2;
-const RADIUS_X = 150;
-const RADIUS_Y = 105;
+const RADIUS_X = 185;
+const RADIUS_Y = 125;
+
+// Declutter budget: long workflow-sequence labels are the overlap culprits.
+const MAX_LABEL_CHARS = 24;
+const MAX_NODES = 12;
+
+export function truncateLabel(label: string): string {
+  if (label.length <= MAX_LABEL_CHARS) {
+    return label;
+  }
+  return `${label.slice(0, MAX_LABEL_CHARS - 1)}…`;
+}
+
+function topNodes(nodes: GraphNodeData[]): {
+  shown: GraphNodeData[];
+  hidden: number;
+} {
+  const sorted = [...nodes].sort((a, b) => b.weight - a.weight);
+  return {
+    shown: sorted.slice(0, MAX_NODES),
+    hidden: Math.max(0, sorted.length - MAX_NODES),
+  };
+}
 
 function nodePosition(index: number, total: number) {
   const angle = (index / total) * Math.PI * 2 - Math.PI / 2;
@@ -44,23 +67,25 @@ export default function KnowledgeGraphPreview() {
   }
 
   const { nodes, edges } = graph.data;
+  const { shown, hidden } = topNodes(nodes);
   const positions = new Map(
-    nodes.map((node, index) => [node.id, nodePosition(index, nodes.length)]),
+    shown.map((node, index) => [node.id, nodePosition(index, shown.length)]),
   );
-  const maxWeight = Math.max(...nodes.map((node) => node.weight), 1);
+  const maxWeight = Math.max(...shown.map((node) => node.weight), 1);
 
   return (
     <div>
       <p data-testid="graph-summary">
         {nodes.length} node{nodes.length === 1 ? '' : 's'} · {edges.length}{' '}
         edge{edges.length === 1 ? '' : 's'}
+        {hidden > 0 && ` (showing top ${shown.length})`}
       </p>
       <svg
         data-testid="knowledge-graph"
         role="img"
-        aria-label={`Knowledge graph with ${nodes.length} nodes and ${edges.length} relationships`}
+        aria-label={`Knowledge graph with ${shown.length} nodes and ${edges.length} relationships`}
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        style={{ width: '100%', maxWidth: 520 }}
+        style={{ width: '100%', maxWidth: 560 }}
       >
         {edges.map((edge) => {
           const source = positions.get(edge.source);
@@ -78,10 +103,13 @@ export default function KnowledgeGraphPreview() {
             />
           );
         })}
-        {nodes.map((node) => {
+        {shown.map((node) => {
           const position = positions.get(node.id);
           if (!position) return null;
           const radius = Math.max(8, 10 + 14 * (node.weight / maxWeight));
+          // Labels alternate above/below by hemisphere so neighbours on the
+          // ring stop stacking on the same side.
+          const above = position.y < CY;
           return (
             <g key={node.id}>
               <circle
@@ -93,12 +121,13 @@ export default function KnowledgeGraphPreview() {
                 <title>{`${node.label} (${node.type})`}</title>
               </circle>
               <text
+                data-testid={`graph-label-${node.id}`}
                 x={position.x}
-                y={position.y + radius + 12}
+                y={above ? position.y - radius - 6 : position.y + radius + 12}
                 textAnchor="middle"
                 fontSize={10}
               >
-                {node.label}
+                {truncateLabel(node.label)}
               </text>
             </g>
           );

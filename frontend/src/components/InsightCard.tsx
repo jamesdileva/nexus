@@ -32,6 +32,16 @@ export function CategoryBadge({ category }: { category: InsightCategory }) {
   );
 }
 
+const NEW_BADGE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export function isFreshInsight(createdAt: string): boolean {
+  const created = Date.parse(createdAt);
+  if (Number.isNaN(created)) {
+    return false;
+  }
+  return Date.now() - created < NEW_BADGE_WINDOW_MS;
+}
+
 export default function InsightCard({ insight }: { insight: InsightData }) {
   return (
     <article data-testid={`insight-${insight.id}`}>
@@ -51,6 +61,23 @@ export default function InsightCard({ insight }: { insight: InsightData }) {
           }}
         >
           Predicted
+        </span>
+      )}
+      {isFreshInsight(insight.created_at) && (
+        <span
+          data-testid={`insight-fresh-${insight.id}`}
+          style={{
+            backgroundColor: '#16a34a',
+            color: '#ffffff',
+            borderRadius: '0.25rem',
+            fontSize: '0.75rem',
+            fontWeight: 600,
+            padding: '0.125rem 0.5rem',
+            marginLeft: '0.25rem',
+            textTransform: 'uppercase',
+          }}
+        >
+          New
         </span>
       )}
       <h3>{insight.title}</h3>

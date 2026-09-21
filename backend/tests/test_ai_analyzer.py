@@ -63,14 +63,18 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-def _event(user_id: str, application: str, hours: float = 1.0) -> ActivityEvent:
+def _event(
+    user_id: str, application: str, hours: float = 1.0, recent: bool = False
+) -> ActivityEvent:
     return ActivityEvent(
         id=str(uuid4()),
         user_id=user_id,
         event_type="app_focus",
         application=application,
         duration_ms=int(hours * 3_600_000),
-        timestamp=ANCHOR,
+        # Window-dependent assertions (30-day summary) need events near now;
+        # ANCHOR keeps the rest deterministic.
+        timestamp=_utcnow() if recent else ANCHOR,
     )
 
 
@@ -129,7 +133,12 @@ class FakeOllamaClient:
 
 class TestBuildBehaviorSummary:
     def test_summary_contains_aggregates_only(self, session: Session) -> None:
-        session.add_all([_event("u-1", "code.exe", 8.0), _event("u-1", "slack.exe", 2.0)])
+        session.add_all(
+            [
+                _event("u-1", "code.exe", 8.0, recent=True),
+                _event("u-1", "slack.exe", 2.0, recent=True),
+            ]
+        )
         _seed_profile(session, _profile("u-1"))
         profile = session.get(BehaviorProfile, _only_profile_id(session))
 
@@ -155,6 +164,41 @@ class TestBuildBehaviorSummary:
             "browser_visit_count": 4,
             "friction_score": 0.15,
         }
+
+    def test_summary_trims_workflows_to_prompt_budget(self, session: Session) -> None:
+        from app.db.models import WorkflowPattern
+
+        ids: list[str] = []
+        for index in range(10):
+            pattern = WorkflowPattern(
+                id=str(uuid4()),
+                user_id="u-1",
+                name=f"flow-{index:02d}",
+                sequence=[f"app{n}.exe" for n in range(12)],
+                frequency=index + 1,
+                consistency=0.9,
+                confidence=index / 10,
+            )
+            session.add(pattern)
+            ids.append(pattern.id)
+        session.commit()
+        _seed_profile(session, _profile("u-1", workflows=ids))
+        profile = session.get(BehaviorProfile, _only_profile_id(session))
+
+        summary = AIAnalysisService(session)._build_behavior_summary(profile)
+
+        assert len(summary["workflows"]) == 8
+        # Highest confidence first.
+        assert summary["workflows"][0]["name"] == "flow-09"
+        assert all(
+            len(item["sequence"]) <= 6 for item in summary["workflows"]
+        )
+
+    def test_summary_prompt_demands_json_only(self) -> None:
+        prompt = AIAnalysisService.build_summary_prompt({"observation": {}})
+        assert "ONLY a JSON object" in prompt
+        assert '"insights"' in prompt
+        assert "app_idea|automation|workflow_improvement" in prompt
 
     def test_summary_is_json_serializable_without_raw_data(
         self, session: Session
@@ -238,7 +282,7 @@ class TestSystemPrompt:
 
 class TestGenerateInsights:
     def test_happy_path_persists_and_returns_insights(self, session: Session) -> None:
-        session.add_all([_event("u-1", "code.exe", 8.0)])
+        session.add_all([_event("u-1", "code.exe", 8.0, recent=True)])
         _seed_profile(session, _profile("u-1"))
         fake = FakeOllamaClient()
 
@@ -287,6 +331,48 @@ class TestGenerateInsights:
                 session, config=AIConfig(enabled=True), client=fake
             ).generate_insights("u-none")
         assert fake.calls == []
+
+    def test_rerun_on_unchanged_data_stores_nothing_new(
+        self, session: Session
+    ) -> None:
+        session.add_all([_event("u-1", "code.exe", 8.0)])
+        _seed_profile(session, _profile("u-1"))
+        fake = FakeOllamaClient()
+        service = AIAnalysisService(
+            session, config=AIConfig(enabled=True), client=fake
+        )
+        assert len(service.generate_insights("u-1")) == 2
+        assert service.generate_insights("u-1") == []
+        assert len(InsightRepository(session).get_multi("u-1")) == 2
+
+    def test_within_run_title_dupes_collapse(self, session: Session) -> None:
+        session.add_all([_event("u-1", "code.exe", 8.0)])
+        _seed_profile(session, _profile("u-1"))
+        dupe_response = json.dumps(
+            {
+                "insights": [
+                    {
+                        "title": "Fragmented mornings",
+                        "description": "First wording.",
+                        "category": "workflow_improvement",
+                        "evidence": ["excessive_switching"],
+                    },
+                    {
+                        "title": "  fragmented MORNINGS ",
+                        "description": "Second wording.",
+                        "category": "automation",
+                        "evidence": ["excessive_switching"],
+                    },
+                ],
+                "recommendations": [],
+            }
+        )
+        fake = FakeOllamaClient(response=dupe_response)
+        created = AIAnalysisService(
+            session, config=AIConfig(enabled=True), client=fake
+        ).generate_insights("u-1")
+        assert [row.title for row in created] == ["Fragmented mornings"]
+        assert len(InsightRepository(session).get_multi("u-1")) == 1
 
     def test_malformed_llm_output_stores_nothing(self, session: Session) -> None:
         _seed_profile(session, _profile("u-1"))
@@ -363,11 +449,12 @@ class TestInsightsAPI:
         assert response.status_code == 503
         assert "disabled" in response.json()["detail"].lower()
 
-    def test_generate_returns_409_without_profile(
-        self, onboarded_client, monkeypatch: pytest.MonkeyPatch
+    def test_generate_builds_missing_profile_instead_of_409(
+        self, onboarded_client, engine, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("NEXUS_AI_ENABLED", "true")
         from app.services.ai.ollama_client import OllamaClient
+        from app.repositories.behavior import BehaviorRepository
 
         monkeypatch.setattr(
             OllamaClient,
@@ -375,7 +462,16 @@ class TestInsightsAPI:
             staticmethod(lambda method, path, payload: {"models": [{"name": "llama3"}]}),
         )
         response = onboarded_client.post("/api/v1/analysis/generate")
-        assert response.status_code == 409
+        # Empty evidence builds an empty profile; the stubbed LLM returns no
+        # parseable insights, so the pass succeeds with zero generated.
+        assert response.status_code == 200
+        assert response.json()["generated"] == 0
+        with Session(engine) as request_session:
+            user = find_default_user(request_session)
+            assert (
+                BehaviorRepository(request_session).get_latest_profile(user.id)
+                is not None
+            )
 
     def test_generate_end_to_end_with_stubbed_transport(
         self, onboarded_client, engine, monkeypatch: pytest.MonkeyPatch

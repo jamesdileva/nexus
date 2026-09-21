@@ -6,7 +6,7 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.api.v1.onboarding import current_user_id
+from app.api.v1.onboarding import NO_USER_ID, current_user_id
 from app.db.connection import get_session
 from app.repositories.recommendations import RecommendationRepository
 from app.schemas.recommendations import (
@@ -48,11 +48,27 @@ def list_recommendations(
 def generate_recommendations(
     session: SessionDep, user_id: UserIdDep
 ) -> GenerateRecommendationsResponse:
-    """Dev/admin trigger: one template-based generation pass."""
+    """Dev/admin trigger: one template-based generation pass.
+
+    Builds the behavior profile on demand when none exists yet, so the
+    button works pre-observation instead of 409ing into a dead end.
+    """
+    if user_id == NO_USER_ID:
+        raise HTTPException(
+            status_code=409, detail="Complete onboarding first"
+        )
     try:
         created = OpportunityEngineService(session).generate_recommendations(user_id)
-    except NoBehaviorProfileError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except NoBehaviorProfileError:
+        from app.services.analysis.behavior_engine import BehaviorEngineService
+
+        BehaviorEngineService(session).build_profile(user_id)
+        try:
+            created = OpportunityEngineService(session).generate_recommendations(
+                user_id
+            )
+        except NoBehaviorProfileError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
     return GenerateRecommendationsResponse(generated=len(created), recommendations=created)
 
 

@@ -162,17 +162,23 @@ segment.
 
 | Artifact | SHA256 | Bytes |
 | --- | --- | --- |
-| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `02A567337D1AD549C7C43902BBB2B8B159B55F821154C2F72E83A1AC2E4D3B84` | 23,228,416 |
-| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `B6A0281741B216EE12B62AD1972EC786F6885C07E5A2951A44A223103C0FE622` | 22,368,833 |
+| `bundle/msi/Nexus_0.1.0_x64_en-US.msi` | `ADD55E61EF9E419CDCDC6EEF626EFAEE65FF04C2A3F600BF1E756B009AE043CE` | 23,236,608 |
+| `bundle/nsis/Nexus_0.1.0_x64-setup.exe` | `99A40467FB47D66D92E7A5070C7EF38B23543F96059D81A9BD8BADA9914CAA54` | 22,377,973 |
 
-(Rebuilt 2026-09-14 @ `dccf601`; supersedes the `70E81AFC…`/`C42E7F25…` pair @
-`30dea29`. Prior pairs archived in git history.)
+(Rebuilt 2026-09-21, insight-clarity round (sections/dedupe/migration)
+UNCOMMITTED at time of writing, verify in-app first. Backend changed
+(opportunity within-run collapse + exact-dupe cleanup migration), so the
+sidecar was rebuilt (`AD7347E7…` 20,639,793 B, supersedes `BB9A75CA…`);
+renderer is the new vite bundle `index-DpLX3kim.js`. Prior pairs in git
+history.)
 
 Sidecar fingerprint (recorded per §3.6 item 4): `target/release/nexus-backend.exe`
-= 20,634,994 bytes, SHA256 `95E1D711F02A2A7E48641BF3BFDC61A9BACF372119C5701272581C77374ED259`
+= 20,639,793 bytes, SHA256 `AD7347E706B3ADA770BBE94C2EA443D541A17DBC67C236A9709D502048F9CB1F`
 — byte/hash-identical across `backend/dist/nexus-backend.exe`, the staged
 `binaries/` copy, `target/release/`, and the MSI-embedded copy (`msiexec /a`
-proof this build). Supersedes `D4D0A50890F4998DE523CD14F87DA8130C6CDC570219AAE88A7871F9DE35B82A`
+proof this build). Supersedes `BB9A75CA127692C77E8EDD3E32BAEE2239829537677B97D38B29820A45E34393`
+(20,637,438 B), which in turn superseded `95E1D711F02A2A7E48641BF3BFDC61A9BACF372119C5701272581C77374ED259`
+(20,634,994 B), which in turn superseded `D4D0A50890F4998DE523CD14F87DA8130C6CDC570219AAE88A7871F9DE35B82A`
 (20,631,060 B), which in turn superseded the pre-`d09e679` frozen fingerprint
 `BE5603E19C092C15E671235E57FC662A422455535539FD46B5D5BE67D69B787E`, which in
 turn superseded the pre-`a1d619c`

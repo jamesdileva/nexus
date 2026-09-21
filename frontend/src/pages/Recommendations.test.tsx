@@ -9,6 +9,7 @@ import {
   useSubmitFeedback,
 } from '../hooks/useRecommendations';
 import { useOnboardingStatus } from '../hooks/useOnboarding';
+import { useBuildBehaviorProfile } from '../hooks/useBehavior';
 import Recommendations from './Recommendations';
 
 vi.mock('../hooks/useRecommendations', () => ({
@@ -25,11 +26,16 @@ vi.mock('../hooks/useOnboarding', () => ({
   useRestartObservation: vi.fn(),
 }));
 
+vi.mock('../hooks/useBehavior', () => ({
+  useBuildBehaviorProfile: vi.fn(),
+}));
+
 const mockList = vi.mocked(useRecommendations);
 const mockDetail = vi.mocked(useRecommendation);
 const mockSubmit = vi.mocked(useSubmitFeedback);
 const mockGenerate = vi.mocked(useGenerateRecommendations);
 const mockOnboarding = vi.mocked(useOnboardingStatus);
+const mockBuildProfile = vi.mocked(useBuildBehaviorProfile);
 
 const recA: RecommendationData = {
   id: 'rec-a',
@@ -74,6 +80,7 @@ beforeEach(() => {
   mockSubmit.mockReset();
   mockGenerate.mockReset();
   mockOnboarding.mockReset();
+  mockBuildProfile.mockReset();
   mockDetail.mockReturnValue({
     data: undefined,
     isLoading: false,
@@ -100,6 +107,13 @@ beforeEach(() => {
     },
     isLoading: false,
     isError: false,
+  } as never);
+  mockBuildProfile.mockReturnValue({
+    mutate: vi.fn(),
+    isPending: false,
+    isSuccess: false,
+    isError: false,
+    data: undefined,
   } as never);
 });
 
@@ -225,5 +239,55 @@ describe('Recommendations page', () => {
     renderPage();
     fireEvent.click(screen.getByTestId('generate-recommendations'));
     expect(mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('triggers a profile build from the Build/refresh profile button', () => {
+    const mutate = vi.fn();
+    mockList.mockReturnValue(listResult([]) as never);
+    mockBuildProfile.mockReturnValue({
+      mutate,
+      isPending: false,
+      isSuccess: true,
+      isError: false,
+      data: undefined,
+    } as never);
+    renderPage();
+    fireEvent.click(screen.getByTestId('build-profile'));
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('build-result')).toBeInTheDocument();
+  });
+
+  it('surfaces the server error detail when generation fails', () => {
+    mockList.mockReturnValue(listResult([]) as never);
+    mockGenerate.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+      isSuccess: false,
+      isError: true,
+      error: {
+        response: { data: { detail: 'AI is disabled in configuration' } },
+      },
+      data: undefined,
+    } as never);
+    renderPage();
+    expect(screen.getByTestId('generate-error')).toHaveTextContent(
+      'AI is disabled in configuration',
+    );
+  });
+
+  it('explains timeouts with a wait-and-retry message', () => {
+    mockList.mockReturnValue(listResult([]) as never);
+    mockGenerate.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+      isSuccess: false,
+      isError: true,
+      error: { code: 'ECONNABORTED' },
+      data: undefined,
+    } as never);
+    renderPage();
+    expect(screen.getByTestId('generate-error')).toHaveTextContent(
+      /several minutes on CPU/,
+    );
   });
 });

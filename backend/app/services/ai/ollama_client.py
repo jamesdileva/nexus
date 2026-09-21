@@ -30,7 +30,7 @@ STRICT RULES:
 
 Return a JSON object with "insights" and "recommendations" arrays."""
 
-REQUEST_TIMEOUT_SECONDS = 30
+REQUEST_TIMEOUT_SECONDS = 600
 
 
 class LLMAuditLogger:

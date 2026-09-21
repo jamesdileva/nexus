@@ -3,6 +3,154 @@
 Running record of bug investigations and fixes. Newest entries first.
 (AGENTS.md remains the operating contract; this file is the history.)
 
+## 2026-09-21 — Insight clarity round: sections, dedupe, migration + rebuild (UNCOMMITTED — verify in-app first)
+
+From live-app feedback (Generate insights worked, 5 rows stored) plus a
+read-only DB investigation (queries below):
+- Live DB showed: 11 identical `Build a Daily Startup Automator` rows +
+  3 identical `Batch tasks…` rows created within milliseconds by ONE
+  generate pass (per-signal drafts, no within-run guard); insight exact
+  dupes all predated the title-dedupe build; near-dupe families
+  (`Frequent Context Switches/Switching`, `High Context Switching`,
+  `Excessive App Switching`, …) confirmed as model behavior, not row
+  duplication; active profile held 21 friction signals (14
+  repeated_actions + 5 excessive_switching + …).
+- Fix: `OpportunityEngineService` collapses same-title drafts post-ranking
+  (keeps best); new `init_db` migration deletes newer exact-dupe rows,
+  keeping earliest per (user_id, title), touching only `status='new'`
+  rows with no linked feedback (accepted/dismissed/rated always survive).
+  Dry-run on a DB copy, then live: 11→1 (+accepted kept), 3→1, insights
+  zero exact dupes, feedback intact (2 rows).
+- Insights page drops tabs for own `CollapsibleSection`s: Behavior
+  snapshot, Friction signals (grouped by type with counts/severity,
+  expandable contexts), AI insights (strict non-predictive), Predictive
+  insights; action row permanently above; NEW badges (≤24h); zero-new
+  runs report instead of silence.
+- Also fixed along the way: two `test_ai_analyzer` time bombs (fixed
+  2026-08-21 ANCHOR aged out of the 30-day summary window on 2026-09-21)
+  — fixtures now take `recent=True` for window-dependent assertions.
+- Rebuild (backend changed → sidecar `AD7347E7…` 20,639,793 B supersedes
+  `BB9A75CA…`): vite `index-DpLX3kim.js`, MSI `ADD55E61…` (23,236,608 B),
+  NSIS `99A40467…` (22,377,973 B); custody dist==staged==target/release==
+  MSI-embedded; direct-exe verified zero-env on live DB (migration counts
+  confirmed live, window, 0 leftovers, port freed).
+- Verification: pytest 374 passed, vitest 65 files/339 passed, tsc clean.
+
+### Read-only duplicate-investigation queries (sqlite3, live DB safe)
+
+SELECT title, predictive, COUNT(*), MIN(created_at), MAX(created_at)
+FROM insights GROUP BY title, predictive ORDER BY COUNT(*) DESC;
+SELECT title, status, COUNT(*) FROM recommendations
+GROUP BY title, status ORDER BY COUNT(*) DESC;
+SELECT title, COUNT(*) c FROM insights GROUP BY title HAVING c > 1;
+SELECT COUNT(*) FROM feedback;  -- must stay constant across migrations
+
+## 2026-09-15 — Insight clarity round: tabs, dedupe, persistence, graph + rebuild (UNCOMMITTED — verify in-app first)
+
+From live-app feedback on the AI-unblock build (Generate insights worked,
+5 insights stored):
+1. Fresh vs cheap insights indistinguishable + tab switches "cleared" the
+   panels. Fix: action row (build profile, both generates, all result
+   messages) lifted permanently above the tablist; strict split —
+   Historical shows non-predictive only, Predictive shows predictions only;
+   NEW badge (≤24h) on cards; result lines name their tab; zero-new runs
+   report instead of silence ("already stored" / "no strong daily
+   patterns").
+2. Duplicates, two sources confirmed: (a) AI service had no cross-run
+   guard (predictions/recommendations already skip stored titles) — added
+   normalized-title skip + within-run collapse; (b) content repetition is
+   model behavior, mitigated by (a), semantic dedupe deferred. Re-running
+   on unchanged data now stores nothing and reports 0 new.
+3. Dashboard sections persist open/closed in `localStorage`
+   (`nexus-dashboard-sections`), best-effort like the theme; corrupt data
+   falls back to open.
+4. Knowledge graph: labels alternate above/below by hemisphere, truncated
+   to 24 chars (full text in tooltip), top-12 by weight with overflow
+   note, canvas 480×340. Ring look kept; grouped-rings redesign deferred.
+- Rebuild (backend changed → sidecar `BB9A75CA…` 20,638,131 B supersedes
+  `3F990A18…`): vite `index-D5m7F1YX.js`, MSI `6A40F0AC…` (23,236,608 B),
+  NSIS `6751079E…` (22,374,760 B); custody dist==staged==target/release==
+  MSI-embedded. Direct-exe verified zero-env on live DB (Day 2 of 7,
+  12,463 events, window, tier-2, health, 0 leftovers, port freed).
+- Verification: pytest 369 passed cov 97% (one unrelated collector timing
+  flake passed on re-run), vitest 64 files/338 passed, tsc clean.
+
+## 2026-09-15 — Nav color, insights timeout, predictive copy, collapsible dashboard + rebuild (UNCOMMITTED — verify in-app first)
+
+Follow-up to the AI-unblock change, from live-app feedback:
+1. Nav links rendered browser-default purple once visited — no `:visited`
+   rule anywhere. Fixed in `index.css` (theme tokens only, no hex) and
+   `app.tsx` now uses `NavLink`, so the current page is underlined.
+2. "Generate insights" could never succeed: every axios client pins
+   `timeout: 5000`, but local CPU inference takes 60–160s (measured). The
+   client aborted at 5s while the server kept working — hence the exact
+   fallback copy reported. Fix: per-endpoint budgets (`generateInsights`
+   600s, predictions/recommendations/profile-build 60s) + a timeout-specific
+   message ("takes several minutes on CPU — leave the app open") instead of
+   the misleading disabled-AI copy, + a duration note under the button.
+3. Predictive empty state was data-blind ("run generation once a few days
+   of activity" at 28 active days). Now data-aware: names the active-day
+   count from onboarding status. The generate path itself was verified
+   sound (rule-based, idempotent); no backend change.
+4. Dashboard stacked ~7 full sections. New `CollapsibleSection` (button +
+   `aria-expanded`, all open by default, no persistence) wraps each
+   section; queries/load behavior unchanged.
+- Rebuild (backend untouched → sidecar stays `3F990A18…`, re-proven inside
+  the new MSI via `msiexec /a`): vite `index-OqBkNqOj.js`, MSI `867D70FC…`
+  (23,232,512 B), NSIS `D5F4B9C5…` (22,372,459 B). Direct-exe verified
+  zero-env on live DB (window, tier-2, health first poll, 0 leftovers).
+- Verification: vitest 64 files/328 passed, tsc clean, backend suite
+  untouched (no backend changes this round).
+
+## 2026-09-15 — AI generation unblocked + model shootout + rebuild (UNCOMMITTED — verify in-app first)
+
+Reported: pre-window Generate buttons failed with an Ollama-looking error
+even though Ollama was running. Investigation found four stacked blockers,
+none of them Ollama itself (`logs/llm_audit.log` held zero real attempts):
+1. AI disabled by default AND env-only (`NEXUS_AI_ENABLED`); the packaged
+   app never sees shell env → permanent 503. The Settings `ai_enabled`
+   column was write-only (nothing read it) and had no UI at all.
+2. Default model `llama3` is not installed (you have `llama3.1:8b`, …) →
+   would 502 even when enabled. The status indicator showing this was
+   mounted nowhere.
+3. No behavior profile existed and no UI path built one → 409 dead end on
+   both generate endpoints (recommendations need no LLM at all).
+4. Socket timeout 30s while local CPU inference takes 60–160s → production
+   generation could never finish on this hardware.
+
+Fix (all in this change):
+- DB-backed AI config: Settings persists `ai_enabled` + new `ai_model`;
+  `NEXUS_AI_*` env still overrides per field. Fresh installs default off;
+  existing rows keep their flag. `GET /settings` now returns `ai_model`.
+- New `POST /api/v1/profile/build` (descriptive, never 409s); both generate
+  endpoints auto-build a missing profile and retry once (still 409 only
+  pre-onboarding).
+- Prompt hardening: summary trims to top-8 workflows / 6-app sequences and
+  demands JSON-only output (first shootout round scored 0/6 parseable
+  without it; 28/28 drafts after). HTTP timeout 30s → 600s.
+- Frontend: Settings "Local AI" section (enable toggle, model picker with
+  installed-model suggestions + not-installed warning, live status);
+  AIStatusIndicator mounted on Settings + Insights; Build/refresh profile
+  buttons on Insights + Recommendations; server `detail` text surfaced on
+  failures instead of generic copy.
+- Model shootout (`backend/scripts/compare_insight_models.py`, live-DB copy
+  only): `qwen2.5:7b-instruct` beat `llama3.1:8b` — blind vote 2–1 plus more
+  evidence-grounded drafts (8 vs 6) and lower latency. Full transcript:
+  `docs/evidence/model-compare-20260915-qwen-vs-llama.md`. Default model is
+  now `qwen2.5:7b-instruct` (code + Impl Guide §10).
+- Rebuild @ this change: sidecar `3F990A18…` (20,637,438 B, supersedes
+  `95E1D711…`); MSI `2B287385…` (23,232,512 B) + NSIS `3043BB9B…`
+  (22,374,042 B) supersede `02A56733…`/`B6A02817…`; custody dist == staged
+  == target/release == MSI-embedded (`msiexec /a` proof). Direct-exe
+  verified zero-env on the live DB: Nexus window, tier-2 parentage,
+  `/health` first poll, `ai-status` enabled+available with the installed
+  model list, 12k events / Day 1 of 7, graceful close with 0 leftovers.
+  Live DB untouched by the build (migration adds `ai_model` in place).
+- Live-DB note: onboarding completes 2026-09-14, observation Day 1 of 7.
+
+Verification: pytest 367 passed cov 97%, vitest 62 files/318 passed, tsc
+clean. Awaiting human in-app verification before commit+push.
+
 ## 2026-09-14 — Full rebuild + installers ship the observation-gate fix
 
 Rebuilt everything at HEAD `dccf601` so the shipped artifacts carry the fix:

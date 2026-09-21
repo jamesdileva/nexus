@@ -9,8 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import Session
 
-from app.api.v1.onboarding import current_user_id
-from app.core.ai_config import load_ai_config
+from app.api.v1.onboarding import NO_USER_ID, current_user_id
+from app.core.ai_config import load_effective_ai_config
 from app.db.connection import get_session
 from app.repositories.insights import InsightRepository
 from app.services.ai.ollama_client import DEFAULT_SYSTEM_PROMPT, OllamaClient
@@ -57,9 +57,9 @@ class AITestResponse(BaseModel):
 
 
 @router.get("/ai-status", response_model=AIStatusResponse)
-def ai_status() -> AIStatusResponse:
+def ai_status(session: SessionDep) -> AIStatusResponse:
     """Report whether the local LLM is enabled and reachable."""
-    config = load_ai_config()
+    config = load_effective_ai_config(session)
     models: list[str] = []
     available = False
     if config.enabled:
@@ -78,9 +78,9 @@ def ai_status() -> AIStatusResponse:
 
 
 @router.post("/test", response_model=AITestResponse)
-def ai_test(payload: AITestRequest) -> AITestResponse:
+def ai_test(payload: AITestRequest, session: SessionDep) -> AITestResponse:
     """Dev-only round trip against the local LLM with scope constraints."""
-    config = load_ai_config()
+    config = load_effective_ai_config(session)
     if not config.enabled:
         raise HTTPException(status_code=503, detail="AI is disabled in configuration")
     client = OllamaClient(config)
@@ -188,15 +188,29 @@ def knowledge_graph(
 def generate_insights(
     session: SessionDep, user_id: UserIdDep
 ) -> GenerateInsightsResponse:
-    """Dev/admin trigger: one insight generation pass (local single-user app)."""
+    """Dev/admin trigger: one insight generation pass (local single-user app).
+
+    Builds the behavior profile on demand when none exists yet, so the
+    button works pre-observation instead of 409ing into a dead end.
+    """
+    if user_id == NO_USER_ID:
+        raise HTTPException(status_code=409, detail="Complete onboarding first")
+    config = load_effective_ai_config(session)
+    service = AIAnalysisService(session, config=config)
     try:
-        generated = AIAnalysisService(session).generate_insights(user_id)
+        generated = service.generate_insights(user_id)
+    except NoBehaviorProfileError:
+        from app.services.analysis.behavior_engine import BehaviorEngineService
+
+        BehaviorEngineService(session).build_profile(user_id)
+        try:
+            generated = service.generate_insights(user_id)
+        except NoBehaviorProfileError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
     except AIDisabledError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except AIUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except NoBehaviorProfileError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - surfaced as 502 to the caller
         raise HTTPException(status_code=502, detail=f"LLM request failed: {exc}") from exc
     return GenerateInsightsResponse(generated=len(generated), insights=generated)

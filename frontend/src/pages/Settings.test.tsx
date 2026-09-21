@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchSettings, updateSettings } from '../api/settings';
+import { fetchAiStatus } from '../api/ai';
 import Settings from './Settings';
 
 vi.mock('../api/settings', async () => {
@@ -16,8 +17,16 @@ vi.mock('../api/settings', async () => {
   };
 });
 
+vi.mock('../api/ai', async () => {
+  const actual = await vi.importActual<typeof import('../api/ai')>(
+    '../api/ai',
+  );
+  return { ...actual, fetchAiStatus: vi.fn() };
+});
+
 const mockFetch = vi.mocked(fetchSettings);
 const mockUpdate = vi.mocked(updateSettings);
+const mockAiStatus = vi.mocked(fetchAiStatus);
 
 function renderPage() {
   const client = new QueryClient({
@@ -32,6 +41,13 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockAiStatus.mockResolvedValue({
+    enabled: false,
+    available: false,
+    endpoint: 'http://127.0.0.1:11434',
+    model: 'llama3',
+    models: [],
+  });
 });
 
 describe('Settings', () => {
@@ -127,5 +143,96 @@ describe('Settings', () => {
       await screen.findByRole('radio', { name: '7 days' }),
     ).toBeChecked();
     expect(screen.getByRole('button', { name: 'Restart Observation' }));
+  });
+
+  it('renders the Local AI section with status, toggle, and model input', async () => {
+    mockFetch.mockResolvedValue({
+      permissions: {},
+      observation_days: 14,
+      ai_enabled: false,
+      ai_model: 'llama3',
+    });
+    renderPage();
+
+    expect(await screen.findByText('Local AI')).toBeInTheDocument();
+    expect(screen.getByTestId('ai-status')).toHaveTextContent('AI disabled');
+    expect(
+      screen.getByRole('checkbox', { name: /enable local ai insights/i }),
+    ).not.toBeChecked();
+    expect(screen.getByLabelText('Ollama model')).toHaveValue('llama3');
+  });
+
+  it('persists the AI enable toggle', async () => {
+    mockFetch.mockResolvedValue({
+      permissions: {},
+      observation_days: 14,
+      ai_enabled: false,
+      ai_model: 'llama3',
+    });
+    mockUpdate.mockImplementation(async (update) => ({
+      permissions: {},
+      observation_days: 14,
+      ai_enabled: update.ai_enabled ?? false,
+      ai_model: 'llama3',
+    }));
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: /enable local ai insights/i }),
+    );
+
+    await waitFor(() => {
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+    });
+    expect(mockUpdate.mock.calls[0][0]).toEqual({ ai_enabled: true });
+  });
+
+  it('saves the chosen model name', async () => {
+    mockFetch.mockResolvedValue({
+      permissions: {},
+      observation_days: 14,
+      ai_enabled: true,
+      ai_model: 'llama3',
+    });
+    mockUpdate.mockImplementation(async (update) => ({
+      permissions: {},
+      observation_days: 14,
+      ai_enabled: true,
+      ai_model: update.ai_model ?? 'llama3',
+    }));
+    renderPage();
+
+    fireEvent.change(await screen.findByLabelText('Ollama model'), {
+      target: { value: 'qwen2.5:7b-instruct' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save model' }));
+
+    await waitFor(() => {
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+    });
+    expect(mockUpdate.mock.calls[0][0]).toEqual({
+      ai_model: 'qwen2.5:7b-instruct',
+    });
+  });
+
+  it('warns when the configured model is not installed', async () => {
+    mockFetch.mockResolvedValue({
+      permissions: {},
+      observation_days: 14,
+      ai_enabled: true,
+      ai_model: 'llama3',
+    });
+    mockAiStatus.mockResolvedValue({
+      enabled: true,
+      available: true,
+      endpoint: 'http://127.0.0.1:11434',
+      model: 'llama3',
+      models: ['llama3.1:8b'],
+    });
+    renderPage();
+
+    expect(await screen.findByTestId('ai-model-warning')).toHaveTextContent(
+      /not installed in Ollama/,
+    );
   });
 });

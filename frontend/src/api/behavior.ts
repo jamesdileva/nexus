@@ -61,3 +61,35 @@ export async function fetchFrictionPoints(): Promise<FrictionPointsData> {
   const { data } = await api.get<FrictionPointsData>('/profile/friction');
   return data;
 }
+
+export async function buildBehaviorProfile(): Promise<BehaviorProfileData> {
+  const { data } = await api.post<BehaviorProfileData>('/profile/build', undefined, {
+    timeout: 60_000,
+  });
+  return data;
+}
+
+export function apiErrorDetail(error: unknown): string | null {
+  if (typeof error === 'object' && error !== null && 'response' in error) {
+    const response = (error as { response?: { data?: { detail?: unknown } } })
+      .response;
+    if (typeof response?.data?.detail === 'string') {
+      return response.data.detail;
+    }
+  }
+  return null;
+}
+
+export function isTimeoutError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: unknown }).code === 'ECONNABORTED'
+  );
+}
+
+export const TIMEOUT_MESSAGE =
+  'The request timed out waiting for the local backend. For AI insights ' +
+  'this can take several minutes on CPU — leave the app open and try again; ' +
+  'completed results are kept.';

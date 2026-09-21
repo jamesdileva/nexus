@@ -177,6 +177,18 @@ class TestOpportunityEngine:
         assert {rec.title for rec in created} == {rec.title for rec in stored}
         assert all(rec.status == "new" for rec in created)
 
+    def test_same_title_signals_collapse_to_one_row(self, session: Session) -> None:
+        signals = [
+            {**SWITCH_SIGNAL, "context": f"{count} app switches during 2026-09-14 0{i}:00"}
+            for i, count in enumerate([53, 119, 49])
+        ]
+        BehaviorRepository(session).save_profile(_profile("u-1", signals))
+        created = OpportunityEngineService(session).generate_recommendations("u-1")
+        assert [rec.title for rec in created] == [
+            "Batch tasks with a Context Switch Minimizer"
+        ]
+        assert len(RecommendationRepository(session).get_multi("u-1")) == 1
+
     def test_evidence_links_back_to_friction_signals(self, session: Session) -> None:
         BehaviorRepository(session).save_profile(_profile("u-1", [TAB_SIGNAL]))
         (created,) = OpportunityEngineService(session).generate_recommendations("u-1")
@@ -270,9 +282,18 @@ def fixture_onboarded_client(client):
 
 
 class TestGenerateAPI:
-    def test_generate_returns_409_without_profile(self, onboarded_client) -> None:
+    def test_generate_builds_missing_profile_instead_of_409(
+        self, onboarded_client, engine
+    ) -> None:
         response = onboarded_client.post("/api/v1/recommendations/generate")
-        assert response.status_code == 409
+        assert response.status_code == 200
+        assert response.json()["generated"] == 0
+        with Session(engine) as request_session:
+            user = find_default_user(request_session)
+            assert (
+                BehaviorRepository(request_session).get_latest_profile(user.id)
+                is not None
+            )
 
     def test_generate_creates_and_lists_recommendations(
         self, onboarded_client, engine

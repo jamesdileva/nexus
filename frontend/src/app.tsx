@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Link } from 'react-router-dom';
+import { BrowserRouter, NavLink } from 'react-router-dom';
 import { ActivityProvider } from './contexts/ActivityContext';
 import { BehaviorProvider } from './contexts/BehaviorContext';
 import { BrowserProvider } from './contexts/BrowserContext';
@@ -35,23 +35,23 @@ function App() {
             <RecommendationProvider>
               <BrowserRouter>
                 <nav>
-                  <Link to="/">Dashboard</Link>
+                  <NavLink to="/">Dashboard</NavLink>
                   {' | '}
-                  <Link to="/activity">Activity</Link>
+                  <NavLink to="/activity">Activity</NavLink>
                   {' | '}
-                  <Link to="/browser">Browser</Link>
+                  <NavLink to="/browser">Browser</NavLink>
                   {' | '}
-                  <Link to="/insights">Insights</Link>
+                  <NavLink to="/insights">Insights</NavLink>
                   {' | '}
-                  <Link to="/recommendations">Recommendations</Link>
+                  <NavLink to="/recommendations">Recommendations</NavLink>
                   {' | '}
-                  <Link to="/feedback">Feedback</Link>
+                  <NavLink to="/feedback">Feedback</NavLink>
                   {' | '}
-                  <Link to="/workflows">Workflows</Link>
+                  <NavLink to="/workflows">Workflows</NavLink>
                   {' | '}
-                  <Link to="/onboarding">Onboarding</Link>
+                  <NavLink to="/onboarding">Onboarding</NavLink>
                   {' | '}
-                  <Link to="/settings">Settings</Link>
+                  <NavLink to="/settings">Settings</NavLink>
                 </nav>
                 <AppRoutes />
               </BrowserRouter>

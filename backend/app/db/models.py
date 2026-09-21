@@ -33,7 +33,8 @@ class User(SQLModel, table=True):
         sa_column=Column("permissions", JSON, nullable=True),
     )
     observation_days: int = Field(default=14)
-    ai_enabled: bool = Field(default=True)
+    ai_enabled: bool = Field(default=False)
+    ai_model: str = Field(default="qwen2.5:7b-instruct")
     created_at: datetime = Field(default_factory=_utcnow)
     updated_at: datetime = Field(default_factory=_utcnow)
 

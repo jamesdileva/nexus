@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app';
+import indexCss from './index.css?raw';
 import { useBackendHealth } from './hooks/useBackendHealth';
 
 vi.mock('./hooks/useBackendHealth');
@@ -74,5 +75,21 @@ describe('App', () => {
     expect(screen.getByTestId('chart-row-chrome.exe')).toBeInTheDocument();
     expect(screen.getAllByText('chrome.exe').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/Daily totals/i)).toBeInTheDocument();
+  });
+
+  it('marks the current nav route and keeps visited links uniform', async () => {
+    window.history.pushState({}, '', '/insights');
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Insights' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      ),
+    );
+    expect(
+      screen.getByRole('link', { name: 'Dashboard' }),
+    ).not.toHaveAttribute('aria-current');
+    // Visited links keep the uniform nav color (no default purple).
+    expect(indexCss).toMatch(/nav a:visited/);
   });
 });

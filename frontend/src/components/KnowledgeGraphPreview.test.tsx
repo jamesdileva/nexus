@@ -117,4 +117,71 @@ describe('KnowledgeGraphPreview', () => {
     ).map((circle) => Number(circle.getAttribute('r')));
     expect(Math.max(...radii)).toBeGreaterThan(Math.min(...radii));
   });
+
+  it('alternates labels above and below nodes by hemisphere', async () => {
+    mockGraph.mockResolvedValue(sampleGraph);
+    render(<KnowledgeGraphPreview />, { wrapper: createWrapper() });
+    await waitFor(() =>
+      expect(screen.getByTestId('knowledge-graph')).toBeInTheDocument(),
+    );
+    const groups = Array.from(
+      screen.getByTestId('knowledge-graph').querySelectorAll('g'),
+    );
+    const placements = groups.map((group) => {
+      const cy = Number(group.querySelector('circle')?.getAttribute('cy'));
+      const ty = Number(group.querySelector('text')?.getAttribute('y'));
+      return ty < cy ? 'above' : 'below';
+    });
+    expect(placements).toContain('above');
+    expect(placements).toContain('below');
+  });
+
+  it('truncates long labels but keeps the full text in the tooltip', async () => {
+    mockGraph.mockResolvedValue({
+      generated_at: '2026-08-24T10:00:00Z',
+      nodes: [
+        {
+          id: 'workflow:long',
+          type: 'workflow',
+          label: 'code.exe -> firefox.exe -> code.exe -> terminal.exe',
+          weight: 5,
+        },
+      ],
+      edges: [],
+    });
+    render(<KnowledgeGraphPreview />, { wrapper: createWrapper() });
+    await waitFor(() =>
+      expect(screen.getByTestId('knowledge-graph')).toBeInTheDocument(),
+    );
+    const label = screen.getByTestId('graph-label-workflow:long');
+    expect(label.textContent ?? '').toHaveLength(24);
+    expect(label.textContent).toMatch(/…$/);
+    expect(
+      screen.getByTestId('knowledge-graph').querySelector('title')?.textContent,
+    ).toContain('code.exe -> firefox.exe');
+  });
+
+  it('caps crowded graphs at the top nodes with an overflow note', async () => {
+    const nodes = Array.from({ length: 15 }, (_, index) => ({
+      id: `app:${index}`,
+      type: 'app',
+      label: `App ${index}`,
+      weight: index + 1,
+    }));
+    mockGraph.mockResolvedValue({
+      generated_at: '2026-08-24T10:00:00Z',
+      nodes,
+      edges: [],
+    });
+    render(<KnowledgeGraphPreview />, { wrapper: createWrapper() });
+    await waitFor(() =>
+      expect(screen.getByTestId('knowledge-graph')).toBeInTheDocument(),
+    );
+    expect(
+      screen.getByTestId('knowledge-graph').querySelectorAll('circle'),
+    ).toHaveLength(12);
+    expect(screen.getByTestId('graph-summary')).toHaveTextContent(
+      '15 nodes · 0 edges (showing top 12)',
+    );
+  });
 });

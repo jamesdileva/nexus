@@ -790,7 +790,7 @@ Recommendation (structured, evidence-backed)
 class LLMConfig(BaseModel):
     enabled: bool = False
     endpoint: str = "http://127.0.0.1:11434"
-    model: str = "llama3"
+    model: str = "qwen2.5:7b-instruct"  # 2026-09-15 shootout winner over llama3.1:8b (blind 2-1 + more evidence-grounded drafts); override per-user via Settings or NEXUS_AI_MODEL
     max_tokens: int = 2048
     temperature: float = 0.3
 ```

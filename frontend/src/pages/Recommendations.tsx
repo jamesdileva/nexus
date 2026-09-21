@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
+import { apiErrorDetail, isTimeoutError, TIMEOUT_MESSAGE } from '../api/behavior';
 import type { RecommendationStatus } from '../api/recommendations';
 import {
   RECOMMENDATION_STATUS_OPTIONS,
 } from '../api/recommendations';
 import RecommendationCard from '../components/RecommendationCard';
 import RecommendationDetail from '../components/RecommendationDetail';
+import { useBuildBehaviorProfile } from '../hooks/useBehavior';
 import {
   useGenerateRecommendations,
   useRecommendation,
@@ -28,6 +30,7 @@ export default function Recommendations() {
   const detail = useRecommendation(selectedId);
   const onboarding = useOnboardingStatus();
   const generate = useGenerateRecommendations();
+  const buildProfile = useBuildBehaviorProfile();
 
   const categories = useMemo(() => {
     const seen = new Set<string>();
@@ -65,6 +68,26 @@ export default function Recommendations() {
 
       <button
         type="button"
+        data-testid="build-profile"
+        disabled={buildProfile.isPending}
+        onClick={() => buildProfile.mutate()}
+      >
+        Build/refresh profile
+      </button>
+      {buildProfile.isPending && (
+        <p data-testid="build-pending">Building behavior profile…</p>
+      )}
+      {buildProfile.isError && (
+        <p data-testid="build-error" role="alert">
+          {apiErrorDetail(buildProfile.error) ??
+            'Profile build failed. Is the backend running on 127.0.0.1:8000?'}
+        </p>
+      )}
+      {buildProfile.isSuccess && (
+        <p data-testid="build-result">Profile rebuilt from collected activity.</p>
+      )}
+      <button
+        type="button"
         data-testid="generate-recommendations"
         disabled={generate.isPending}
         onClick={() => generate.mutate()}
@@ -76,8 +99,10 @@ export default function Recommendations() {
       )}
       {generate.isError && (
         <p data-testid="generate-error" role="alert">
-          Recommendation generation failed. Build a behavior profile first
-          (collect activity), then retry.
+          {isTimeoutError(generate.error)
+            ? TIMEOUT_MESSAGE
+            : (apiErrorDetail(generate.error) ??
+              'Recommendation generation failed. Build a behavior profile first (collect activity), then retry.')}
         </p>
       )}
       {generate.isSuccess && (
